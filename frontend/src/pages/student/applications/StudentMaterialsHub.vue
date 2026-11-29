@@ -34,10 +34,10 @@
       <p
         v-if="row.last_review"
         class="review-banner"
-        :class="reviewOutcomes[row.last_review.decision]?.tone"
+        :class="reviewOutcome(row.last_review)?.tone"
         role="note"
       >
-        <strong>{{ reviewOutcomes[row.last_review.decision]?.label || '教师审核意见' }}：</strong>
+        <strong>{{ reviewOutcome(row.last_review)?.label || '审核意见' }}：</strong>
         <span>{{ row.last_review.comment?.trim() || '未填写审核意见' }}</span>
         <small v-if="row.last_review.actor"
           >（{{ row.last_review.actor.name }} · {{ formatScoreTime(row.last_review.at) }}）</small
@@ -181,6 +181,7 @@ import MaterialImagePreview from '@/components/common/MaterialImagePreview.vue'
 import OcrAssessment from '@/components/common/OcrAssessment.vue'
 import VolunteerOcrAssessment from '@/components/common/VolunteerOcrAssessment.vue'
 import { buildCompetitionFacts } from '@/services/competitionMaterial.js'
+import { reviewOutcome } from '@/services/reviewPresentation.js'
 const router = useRouter(),
   records = ref([]),
   loading = ref(false),
@@ -202,15 +203,6 @@ const categoryNames = {
   research: '研究成果',
   arts_sports: '文体活动',
   competition_evidence: '其他竞赛'
-}
-const passed = { tone: 'passed', label: '教师已通过' }
-const notPassed = { tone: 'not-passed', label: '教师未通过' }
-const reviewOutcomes = {
-  approve: passed,
-  verified: passed,
-  return: notPassed,
-  rejected: notPassed,
-  needs_correction: notPassed
 }
 const states = {
   submitted:'待核验', scored:'已认定', verified_not_eligible:'已核验·不计分', draft: '草稿',
