@@ -77,6 +77,8 @@ def test_enabling_rule_through_api_publishes_current_content(env):
     db.session.add(rule)
     db.session.commit()
 
+    from conftest import login
+    login(client, _users["admin"])
     response = client.patch(f"/api/rules/{rule.id}/status")
     assert response.status_code == 200
     version = RuleVersion.query.filter_by(rule_id=rule.id).one()

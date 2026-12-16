@@ -34,6 +34,8 @@ from models import (
 )
 from datetime import datetime
 from extensions import db
+from services.request_filters import organization_filters
+from services.application_period import local_time
 from services.deletion import archived_rows_for_deletion, automation_deletion_conflict, protected_deletion_response, commit_deletion
 
 # 引入组织信息管理模块
@@ -209,7 +211,7 @@ def delete_faculty(faculty_id):
 # 获取所有系（可按学院筛选）
 @admin_bp.route("/departments", methods=["GET"])
 def get_departments():
-    faculty_id = request.args.get("faculty_id")
+    faculty_id = organization_filters(fields=("faculty",)).get("faculty_id")
 
     if faculty_id:
         # 使用通用函数根据学院ID获取系列表（管理员接口需要详细信息）
@@ -336,8 +338,11 @@ def delete_department(department_id):
 # 获取所有专业（可按学院或系筛选）
 @admin_bp.route("/majors", methods=["GET"])
 def get_majors():
-    department_id = request.args.get("department_id")
-    faculty_id = request.args.get("faculty_id")
+    filters = organization_filters(fields=("department", "faculty"))
+    department_id = filters.get("department_id")
+    faculty_id = filters.get("faculty_id")
+    if department_id and faculty_id and not Department.query.filter_by(id=department_id, faculty_id=faculty_id).first():
+        return jsonify(majors=[])
 
     # 使用通用函数获取专业列表（管理员接口需要详细信息）
     if department_id:
@@ -510,25 +515,16 @@ def update_system_settings():
         settings.academic_year = data["academicYear"]
         current_app.logger.info(f"更新学年: {old_value} -> {data['academicYear']}")
 
-    if "applicationStart" in data and data["applicationStart"]:
-        old_value = (
-            settings.application_start.isoformat()
-            if settings.application_start
-            else None
-        )
-        settings.application_start = datetime.fromisoformat(data["applicationStart"])
-        current_app.logger.info(
-            f"更新申请开始时间: {old_value} -> {data['applicationStart']}"
-        )
-
-    if "applicationEnd" in data and data["applicationEnd"]:
-        old_value = (
-            settings.application_end.isoformat() if settings.application_end else None
-        )
-        settings.application_end = datetime.fromisoformat(data["applicationEnd"])
-        current_app.logger.info(
-            f"更新申请结束时间: {old_value} -> {data['applicationEnd']}"
-        )
+    if "applicationStart" in data or "applicationEnd" in data:
+        try:
+            start = local_time(datetime.fromisoformat(data["applicationStart"]))
+            end = local_time(datetime.fromisoformat(data["applicationEnd"]))
+            if start >= end:
+                raise ValueError
+        except (KeyError, ValueError, TypeError, OverflowError):
+            db.session.rollback()
+            return jsonify(message="请提供有效的申请起止时间，结束时间应晚于开始时间"), 400
+        settings.application_start, settings.application_end = start, end
 
     if "systemStatus" in data:
         old_value = settings.system_status
@@ -853,7 +849,7 @@ def delete_graduate_file(file_id):
 @admin_bp.route("/public/graduate-files", methods=["GET"])
 def get_public_graduate_files():
     # 获取请求参数中的学院ID
-    faculty_id = request.args.get("facultyId", type=int)
+    faculty_id = organization_filters(fields=("faculty",)).get("faculty_id")
 
     # 构建查询
     query = GraduateFile.query.options(db.joinedload(GraduateFile.faculty))

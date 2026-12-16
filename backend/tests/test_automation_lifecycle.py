@@ -54,7 +54,7 @@ def deletion_env(env, tmp_path):
         FILE_FOLDER=str(tmp_path / "legacy_files"),
         UPLOAD_FOLDER=str(tmp_path / "legacy"),
     )
-    db.session.add(SystemSettings(allowed_file_types=".png"))
+    SystemSettings.query.one().allowed_file_types = ".png"
     db.session.commit()
     db.session.execute(text("PRAGMA foreign_keys=ON"))
     assert db.session.execute(text("PRAGMA foreign_keys")).scalar() == 1

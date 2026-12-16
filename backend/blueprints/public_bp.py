@@ -3,11 +3,10 @@
 公开接口蓝图
 包含无需登录即可访问的接口
 """
-from flask import Blueprint, jsonify, current_app, send_from_directory
-from datetime import datetime, time
+from flask import Blueprint, jsonify, current_app
 from models import SystemSettings
-from extensions import db
-from urllib.parse import quote
+from services.application_period import application_state
+
 
 # 创建公开接口蓝图
 public_bp = Blueprint("public", __name__)
@@ -22,38 +21,14 @@ def get_system_info():
     """
     try:
         # 从数据库中获取系统设置
-        system_settings = SystemSettings.query.first()
-
-        # 如果数据库中没有系统设置，则使用默认值
-        if system_settings:
-            # 直接使用数据库中存储的完整日期时间
-            if system_settings.application_start:
-                start_datetime = system_settings.application_start
-            else:
-                start_datetime = datetime(
-                    2025, 9, 1, 10, 0, 0
-                )  # 默认开始时间设置为10:00
-
-            if system_settings.application_end:
-                end_datetime = system_settings.application_end
-            else:
-                end_datetime = datetime(
-                    2025, 9, 30, 17, 0, 0
-                )  # 默认结束时间设置为17:00
-
-            system_status = (
-                system_settings.system_status
-                if system_settings.system_status
-                else "online"
-            )
-        else:
-            # 默认为空
-            start_datetime = None
-            end_datetime = None
-            system_status = None
+        system_settings = SystemSettings.query.order_by(SystemSettings.id).first()
+        start_datetime = system_settings.application_start if system_settings else None
+        end_datetime = system_settings.application_end if system_settings else None
+        system_status = system_settings.system_status if system_settings else None
 
         # 构建系统信息响应
         system_info = {
+            "applicationState": application_state(system_settings),
             "applicationStartTime": (
                 start_datetime.isoformat() if start_datetime else None
             ),
@@ -83,9 +58,6 @@ def get_system_info():
             {"code": 200, "message": "获取系统信息成功", "data": system_info}
         )
 
-    except Exception as e:
-        # 记录错误日志
-        print(f"获取系统信息异常: {str(e)}")
-        return jsonify(
-            {"code": 500, "message": f"获取系统信息失败: {str(e)}", "data": None}
-        )
+    except Exception:
+        current_app.logger.exception("获取系统信息失败")
+        return jsonify(code=500, message="获取系统信息失败", data=None), 500

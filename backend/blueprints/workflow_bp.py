@@ -7,6 +7,7 @@ from flask import Blueprint, abort, jsonify, request
 
 from models import Major, Student
 from services.actors import actor
+from services.request_filters import organization_filters, single_argument, positive_id
 from services.materials.schemas import integer
 from use_cases.scoring import (
     ScoringUseCaseError,
@@ -131,9 +132,10 @@ def teacher_score_report():
     user = actor()
     if user.role not in {"teacher", "admin"} or not user.faculty_id:
         abort(403, description="仅所属学院教师和管理员可查看报表")
-    scope = {key: request.args.get(key, type=int) for key in ("faculty_id", "department_id", "major_id", "year")}
-    if any(value is None or value <= 0 for value in scope.values()):
+    scope = organization_filters()
+    if len(scope) != 3:
         abort(400, description="请选择学院、系、专业和推免周期")
+    scope["year"] = positive_id(single_argument("year"), "year")
     if scope["faculty_id"] != user.faculty_id:
         abort(403, description="无权查看其他学院报表")
     major = db.session.get(Major, scope["major_id"])

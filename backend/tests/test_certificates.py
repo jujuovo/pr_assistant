@@ -106,7 +106,8 @@ def test_quality_reupload_skips_ocr(env):
 
 @pytest.mark.parametrize('payload,filename',[(b'corrupt','bad.jpg'),(b'other','material.pdf')])
 def test_bad_material_is_explicit_manual_not_false_success(env,payload,filename):
-    settings = SystemSettings(allowed_file_types='.jpg,.pdf,.txt')
+    settings = SystemSettings.query.one()
+    settings.allowed_file_types = '.jpg,.pdf,.txt'
     db.session.add(settings); db.session.commit()
     response = submit(env,payload=payload,filename=filename)
     assessment(env,response)

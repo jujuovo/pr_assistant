@@ -20,6 +20,9 @@ from PIL import Image
 from io import BytesIO
 from werkzeug.utils import secure_filename
 from extensions import db
+from services.actors import actor, password_stamp
+from services.password_recovery import issue_code, valid_email
+from services.request_filters import organization_filters
 from services.deletion import archived_rows_for_deletion, automation_deletion_conflict, protected_deletion_response, commit_deletion
 import openpyxl
 from openpyxl.utils import get_column_letter
@@ -38,6 +41,9 @@ user_bp = Blueprint("user", __name__, url_prefix="/api")
 # 获取单个用户信息接口
 @user_bp.route("/user/<username>", methods=["GET"])
 def get_user(username):
+    user = actor()
+    if username != user.username and user.role != "admin":
+        return jsonify(message="只能查看本人资料"), 403
     user = User.query.filter_by(username=username).first()
 
     if not user:
@@ -184,19 +190,11 @@ def get_all_users():
     role = request.args.get("role")
     status = request.args.get("status")
     search = request.args.get("search")
-    faculty = request.args.get("faculty")
-    department = request.args.get("department")
-    major = request.args.get("major")
+    filters = organization_filters(short=True)
     page = request.args.get("page", 1, type=int)
     per_page = request.args.get("per_page", 10, type=int)
 
-    # 调试日志
-    print(
-        f"筛选参数: role={role}, status={status}, faculty={faculty}, department={department}, major={major}, search={search}"
-    )
-
-    # 构建查询
-    query = User.query
+    query = User.query.filter_by(**filters)
 
     # 根据role筛选
     if role:
@@ -205,39 +203,6 @@ def get_all_users():
     # 根据status筛选
     if status:
         query = query.filter_by(status=status)
-
-    # 根据学院ID筛选
-    if faculty and faculty != "all":
-        try:
-            faculty_id = int(faculty)
-            query = query.filter_by(faculty_id=faculty_id)
-        except ValueError:
-            # 如果不是有效的ID，尝试根据学院名称查询
-            faculty_obj = Faculty.query.filter_by(name=faculty).first()
-            if faculty_obj:
-                query = query.filter_by(faculty_id=faculty_obj.id)
-
-    # 根据系ID筛选
-    if department and department != "all":
-        try:
-            department_id = int(department)
-            query = query.filter_by(department_id=department_id)
-        except ValueError:
-            # 如果不是有效的ID，尝试根据系名称查询
-            department_obj = Department.query.filter_by(name=department).first()
-            if department_obj:
-                query = query.filter_by(department_id=department_obj.id)
-
-    # 根据专业ID筛选
-    if major and major != "all":
-        try:
-            major_id = int(major)
-            query = query.filter_by(major_id=major_id)
-        except ValueError:
-            # 如果不是有效的ID，尝试根据专业名称查询
-            major_obj = Major.query.filter_by(name=major).first()
-            if major_obj:
-                query = query.filter_by(major_id=major_obj.id)
 
     # 根据search关键词搜索
     if search:
@@ -492,7 +457,10 @@ def create_user():
         )
 
         # 设置密码
-        password = data.get("password", "123456")
+        password = data.get("password")
+        if not isinstance(password, str) or len(password) < 8 or len(password.encode()) > 72:
+            db.session.rollback()
+            return jsonify(message="请设置至少 8 位且不超过 72 字节的初始密码"), 400
         new_user.set_password(password)
 
         db.session.add(new_user)
@@ -519,49 +487,34 @@ def admin_reset_password(user_id):
     if not user:
         return jsonify({"message": "用户不存在"}), 404
 
-    data = request.get_json()
-    new_password = data.get("newPassword")
-
-    if not new_password:
-        return jsonify({"message": "新密码不能为空"}), 400
-
-    # 设置新密码
-    user.set_password(new_password)
-
-    db.session.commit()
-
-    return jsonify({"message": "密码重置成功"}), 200
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or data.get("approve") is not True or "newPassword" in data:
+        return jsonify(message="请核验身份后批准发送邮箱验证码，不能直接指定密码"), 400
+    error = issue_code(user, approver=current_user)
+    if error:
+        return jsonify(message=error), 400
+    return jsonify(message="已批准找回并发送邮箱验证码"), 200
 
 
 # 用户更新个人信息接口
 @user_bp.route("/user/profile", methods=["PUT"])
 def update_profile():
-    # 从session获取用户名，提高安全性
-    if (
-        "username" not in session
-        or "logged_in" not in session
-        or not session["logged_in"]
-    ):
-        return jsonify({"message": "未登录或会话已过期"}), 401
-
-    username = session["username"]
-    user = User.query.filter_by(username=username).first()
-
-    if not user:
-        return jsonify({"message": "用户不存在"}), 404
+    user = actor()
 
     # 获取请求数据
     data = request.get_json() or {}
 
-    # 更新用户信息
+    if any(key in data for key in ("facultyId", "departmentId", "majorId", "role", "studentId")):
+        return jsonify(message="请联系管理员修改角色和组织归属"), 403
+    if "email" in data and data["email"] != (user.email or ""):
+        if data["email"] != "" and not valid_email(data["email"]):
+            return jsonify(message="请填写有效的电子邮箱"), 400
+        password = data.get("currentPassword")
+        if (not isinstance(password, str) or not password or len(password.encode()) > 72
+                or not user.check_password(password)):
+            return jsonify(message="更改找回密码邮箱需要验证当前密码"), 403
     if "name" in data:
         user.name = data["name"]
-    if "facultyId" in data:
-        user.faculty_id = data["facultyId"]
-    if "departmentId" in data:
-        user.department_id = data["departmentId"]
-    if "majorId" in data:
-        user.major_id = data["majorId"]
     if "email" in data:
         user.email = data["email"]
     if "phone" in data:
@@ -814,9 +767,11 @@ def change_password():
         return jsonify({"message": "当前密码错误"}), 400
 
     # 设置新密码
+    if not isinstance(new_password, str) or len(new_password) < 6 or len(new_password.encode()) > 72:
+        return jsonify(message="密码至少 6 位且不能超过 72 字节"), 400
     user.set_password(new_password)
-
     db.session.commit()
+    session["password_stamp"] = password_stamp(user)
 
     return jsonify({"message": "密码修改成功"}), 200
 

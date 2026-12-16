@@ -310,6 +310,9 @@ def get_majors_by_department(department_id):
 # 导入组织数据
 @organization_bp.route("/import-organizations", methods=["POST"])
 def import_organizations():
+    from services.actors import actor
+    if actor().role != "admin":
+        return jsonify(message="仅管理员可以导入组织数据"), 403
     try:
         # 检查是否有文件上传
         if "file" not in request.files:

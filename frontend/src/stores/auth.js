@@ -92,17 +92,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   // 密码重置
-  const resetPassword = async (username, newPassword, captcha, captchaToken) => {
-    try {
-      // 构造数据对象并使用api.resetPassword方法
-      const data = { username, newPassword, captcha, captchaToken }
-      const message = await api.resetPassword(data)
-      return message
-    } catch (error) {
-      console.error('密码重置错误:', error)
-      throw error
-    }
-  }
+  const resetPassword = (username, newPassword, emailCode) =>
+    api.resetPassword({ username, newPassword, emailCode })
 
   const logout = async () => {
     try {

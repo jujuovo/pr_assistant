@@ -77,7 +77,17 @@ class Config:
     SESSION_FILE_DIR = os.environ.get('SESSION_FILE_DIR', str(DATA_ROOT / 'sessions') if os.environ.get('APP_DATA_ROOT') else os.path.join(os.getcwd(), 'cache'))
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
-    SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
+    PRODUCTION = os.environ.get('APP_ENV') == 'production'
+    SESSION_COOKIE_SECURE = PRODUCTION or os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
+    TRUSTED_ORIGINS = (
+        {f"https://{os.environ['PUBLIC_HOST']}"} if PRODUCTION else
+        {f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 5001, 4173)}
+    )
+    RESET_SMTP_HOST = os.environ.get("RESET_SMTP_HOST")
+    RESET_SMTP_PORT = int(os.environ.get("RESET_SMTP_PORT") or 465)
+    RESET_SMTP_USERNAME = os.environ.get("RESET_SMTP_USERNAME")
+    RESET_SMTP_PASSWORD = os.environ.get("RESET_SMTP_PASSWORD")
+    RESET_MAIL_FROM = os.environ.get("RESET_MAIL_FROM")
     SESSION_PERMANENT = False  # 不是永久session
     SESSION_USE_SIGNER = True  # 使用签名
     SESSION_KEY_PREFIX = 'gradpush:'  # session键前缀

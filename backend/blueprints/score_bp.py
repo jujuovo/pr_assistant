@@ -12,7 +12,7 @@
 from hashlib import sha256
 from json import dumps
 
-from flask import Blueprint, request, jsonify, current_app
+from flask import abort, Blueprint, request, jsonify, current_app
 from models import (
     User,
     Faculty,
@@ -25,6 +25,7 @@ from models import (
 from extensions import db
 from sqlalchemy import func
 from services.actors import actor
+from services.request_filters import organization_filters, single_argument, valid_student_id
 from services.academic_score_import import plan_score_rows, read_score_rows
 from itsdangerous import BadData, URLSafeTimedSerializer
 
@@ -140,18 +141,13 @@ def recalculate_comprehensive_scores():
     from extensions import db
     from models import SystemSettings, Student, User, FacultyScoreSettings
 
-    # 检查权限 - 仅管理员可以执行此操作
-    username = request.args.get("username")
-    if not username:
-        return jsonify({"error": "缺少用户名参数"}), 400
-
-    user = User.query.filter_by(username=username).first()
-    if not user or user.role != "admin":
-        return jsonify({"error": "无权限执行此操作"}), 403
+    user = actor()
+    if user.role != "admin":
+        abort(403, description="仅管理员可重新计算成绩")
 
     try:
         # 获取所有学生
-        students = Student.query.all()
+        students = _visible_students(user).all()
 
         # 重新计算每个学生的综合成绩
         updated_count = 0
@@ -224,43 +220,20 @@ def recalculate_comprehensive_scores():
         return jsonify({"error": "重新计算失败", "details": str(e)}), 500
 
 
-# 获取学生推免成绩排名API
+def _visible_students(user, *, allow_self=False):
+    if allow_self and user.role == "student" and user.student_id:
+        return Student.query.filter_by(student_id=user.student_id)
+    if user.role in ("teacher", "admin") and user.faculty_id:
+        return Student.query.filter_by(faculty_id=user.faculty_id)
+    if user.role == "admin" and user.faculty_id is None:
+        return Student.query
+    abort(403, description="没有查看该范围学生的权限")
+
+
 @score_bp.route("/students/ranking", methods=["GET"])
 def get_students_ranking():
+    query = _visible_students(actor()).filter_by(**organization_filters(short=True))
     try:
-        # 获取查询参数
-        faculty_id = request.args.get("facultyId")
-        department_id = request.args.get("departmentId")
-        major_id = request.args.get("majorId")
-
-        # 构建查询条件 - 使用合并后的Student模型
-        query = Student.query
-
-        # 应用筛选条件 - 添加类型检查和转换
-        if faculty_id and faculty_id != "all":
-            try:
-                faculty_id = int(faculty_id)
-                query = query.filter_by(faculty_id=faculty_id)
-            except ValueError:
-                # 如果参数不是有效整数，忽略该筛选条件
-                pass
-
-        if department_id and department_id != "all":
-            try:
-                department_id = int(department_id)
-                query = query.filter_by(department_id=department_id)
-            except ValueError:
-                # 如果参数不是有效整数，忽略该筛选条件
-                pass
-
-        if major_id and major_id != "all":
-            try:
-                major_id = int(major_id)
-                query = query.filter_by(major_id=major_id)
-            except ValueError:
-                # 如果参数不是有效整数，忽略该筛选条件
-                pass
-
         # 获取所有符合条件的学生数据
         students = query.all()
 
@@ -272,7 +245,8 @@ def get_students_ranking():
                 students_by_major[major_id] = []
             students_by_major[major_id].append(student)
 
-        # 计算每个专业内学生的排名
+        # 排名只用于当前响应，避免 GET 修改学生记录或触发自动写入。
+        major_ranks = {}
         for major_id, major_students in students_by_major.items():
             # 按综合成绩降序排序
             major_students.sort(
@@ -288,10 +262,10 @@ def get_students_ranking():
                     and student.comprehensive_score
                     == major_students[i - 1].comprehensive_score
                 ):
-                    student.major_ranking = major_students[i - 1].major_ranking
+                    rank = major_ranks[major_students[i - 1].id][0]
                 else:
-                    student.major_ranking = i + 1
-                student.total_students = total_students
+                    rank = i + 1
+                major_ranks[student.id] = (rank, total_students)
 
         from collections import defaultdict
         from material_models import MaterialRecord
@@ -311,7 +285,7 @@ def get_students_ranking():
             ).order_by(ScoreEntry.id)
             for entry, record in results:
                 facts = record.data or {}
-                items[(entry.student_id, entry.score_group)].append({
+                items[(entry.faculty_id, entry.student_id, entry.score_group)].append({
                     "project_name": facts.get("project_name") or facts.get("competition_name") or facts.get("honor_name") or record.category,
                     "award_time": facts.get("award_date"),
                     "self_eval_score": None,
@@ -352,8 +326,8 @@ def get_students_ranking():
                 or 0.0,
                 # 保持向后兼容，total_score使用comprehensive_score的值
                 "total_score": student.comprehensive_score or 0.0,
-                "major_ranking": student.major_ranking,
-                "major_total_students": student.total_students,
+                "major_ranking": major_ranks[student.id][0],
+                "major_total_students": major_ranks[student.id][1],
                 "specialty_score": student.academic_specialty_total or 0.0,
                 "comprehensive_score": student.comprehensive_score or 0.0,
                 # 考核综合成绩总分（学术专长分 + 综合表现分）
@@ -365,8 +339,8 @@ def get_students_ranking():
                 "final_score": student.comprehensive_score or 0.0,
                 "sequence": 0,
                 # 添加加分项目信息
-                "academicItems": items[(student.student_id, "academic")],
-                "comprehensiveItems": items[(student.student_id, "comprehensive")],
+                "academicItems": items[(student.faculty_id, student.student_id, "academic")],
+                "comprehensiveItems": items[(student.faculty_id, student.student_id, "comprehensive")],
             }
 
             student_stats[student_id] = student_info
@@ -387,7 +361,7 @@ def get_students_ranking():
 
     except Exception as e:
         current_app.logger.error(f"获取学生排名时出错: {str(e)}")
-        return jsonify({"error": "获取学生排名失败", "details": str(e)}), 500
+        return jsonify({"error": "获取学生排名失败"}), 500
 
 
 # 获取所有学生信息接口
@@ -399,7 +373,7 @@ def get_all_students():
     per_page = request.args.get("per_page", 10, type=int)
 
     # 构建查询
-    query = Student.query
+    query = _visible_students(actor(), allow_self=True).filter_by(**organization_filters(short=True))
 
     # 根据search关键词搜索
     if search:
@@ -503,12 +477,12 @@ def import_academic_scores(mode):
 # 更新学生信息接口
 @score_bp.route("/students/<int:student_id>", methods=["PUT"])
 def update_student(student_id):
+    user = actor()
     student = Student.query.get(student_id)
 
     if not student:
         return jsonify({"message": "学生不存在"}), 404
 
-    user = actor()
     if user.role != "admin" or not user.faculty_id or user.faculty_id != student.faculty_id:
         return jsonify({"error": "仅本学院管理员可更新学生基础资料", "code": "forbidden"}), 403
     data = request.get_json(silent=True)
@@ -562,9 +536,11 @@ def _major_rank(student):
         return "-", 0
     mine = student.comprehensive_score or 0.0
     total = db.session.query(func.count(Student.id)).filter(
+        Student.faculty_id == student.faculty_id,
         Student.major_id == student.major_id
     ).scalar() or 0
     ahead = db.session.query(func.count(Student.id)).filter(
+        Student.faculty_id == student.faculty_id,
         Student.major_id == student.major_id,
         func.coalesce(Student.comprehensive_score, 0.0) > mine,
     ).scalar() or 0
@@ -573,41 +549,29 @@ def _major_rank(student):
 
 @score_bp.route("/students/statistics", methods=["GET"])
 def get_student_statistics():
-    # 获取查询参数
-    student_id = request.args.get("studentId")
-    if not student_id:
-        return jsonify({"error": "缺少学生ID参数"}), 400
+    user = actor()
+    query = _visible_students(user, allow_self=True)
+    student_id = single_argument("studentId", "student_id")
+    if not valid_student_id(student_id):
+        return jsonify({"error": "学号格式不正确"}), 400
+    if user.role == "student" and student_id != user.student_id:
+        abort(403, description="只能查询本人成绩")
+    student = query.filter_by(student_id=student_id, **organization_filters()).first()
+    if student is None:
+        return jsonify({"error": "未找到可访问的学生"}), 404
 
-    # 首先查询Student模型获取统计数据
-    student = Student.query.filter_by(student_id=student_id).first()
-
-    if student:
-        # 从Student模型获取统计数据
-        academic_score = student.academic_score or 0.0
-        gpa = student.gpa or 0.0
-        specialty_score = student.academic_specialty_total or 0.0
-        performance_total = student.comprehensive_performance_total or 0.0
-        comprehensive_score = student.comprehensive_score or 0.0
-        # 保持向后兼容，total_score使用comprehensive_score的值
-        total_score = comprehensive_score
-
-        # 排名与专业人数改为只读即时计算，GET 不再写库。
-        ranking, major_total_students = _major_rank(student)
-    else:
-        # 如果Student模型中没有数据，初始化默认值
-        academic_score = 0.0
-        gpa = 0.0
-        specialty_score = 0.0
-        performance_total = 0.0
-        comprehensive_score = 0.0
-        # 保持向后兼容，total_score使用comprehensive_score的值
-        total_score = 0.0
-        ranking = "-"
-        major_total_students = 0
+    academic_score = student.academic_score or 0.0
+    gpa = student.gpa or 0.0
+    specialty_score = student.academic_specialty_total or 0.0
+    performance_total = student.comprehensive_performance_total or 0.0
+    comprehensive_score = student.comprehensive_score or 0.0
+    total_score = comprehensive_score
+    ranking, major_total_students = _major_rank(student)
 
     from material_models import MaterialRecord
     approved_count = MaterialRecord.query.filter(
         MaterialRecord.student_id == student_id,
+        MaterialRecord.faculty_id == student.faculty_id,
         MaterialRecord.status.in_(("scored", "verified", "verified_not_eligible")),
     ).count()
 
@@ -624,7 +588,7 @@ def get_student_statistics():
         "ranking": ranking,
         "major_total_students": major_total_students,
         "approved_count": approved_count,
-        "faculty_id": student.faculty_id if student else None,
+        "faculty_id": student.faculty_id,
     }
 
     return jsonify(statistics_data), 200

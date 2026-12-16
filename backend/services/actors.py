@@ -7,10 +7,17 @@
 这里只保留与业务无关的鉴权原语；志愿批次特有的 `authorize()` 仍留在
 `services/automation.py`，随旧链路一起处理。
 """
+import hashlib
+
 from flask import abort, session
 
 from extensions import db
 from models import User
+
+
+def password_stamp(user):
+    """Invalidate server-side sessions after a password change or role switch."""
+    return hashlib.sha256(f"{user.id}:{user.password}:{user.role}".encode()).hexdigest()
 
 
 def actor():

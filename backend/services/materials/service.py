@@ -2,7 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
-from flask import abort, current_app, session
+from flask import abort, current_app
 from domain.review_stages import REVIEW_ROLES, REVIEWER_ROLES, STAGE_LABELS
 from extensions import db
 from models import Student, User
@@ -20,14 +20,12 @@ def has_linked_material(application_id):
 def scope_application_query(query):
     """All compatibility applications follow student ownership/faculty scope."""
     from legacy_models import Application
-    user = db.session.get(User, session.get('user_id')) if session.get('user_id') else None
-    allowed = False
-    if user and user.status == 'active':
-        if user.role == 'student' and user.student_id:
-            allowed = Application.student_id == user.student_id
-        elif user.role in REVIEW_ROLES and user.faculty_id:
-            allowed = Application.faculty_id == user.faculty_id
-    return query.filter(allowed)
+    user = actor()
+    if user.role == 'student' and user.student_id:
+        return query.filter(Application.student_id == user.student_id)
+    if user.role in ('teacher', 'admin') and user.faculty_id:
+        return query.filter(Application.faculty_id == user.faculty_id)
+    abort(403, description='没有查看申请列表的权限')
 
 
 def category_exists(category):

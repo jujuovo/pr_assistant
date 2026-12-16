@@ -20,3 +20,8 @@ else
 **/outputs
 **/logs
 deploy/models
+deploy/tls
+**/*.pem
+**/*.key
+work
+outputs

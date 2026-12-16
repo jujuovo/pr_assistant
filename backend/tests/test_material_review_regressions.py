@@ -145,7 +145,7 @@ def test_linked_application_lists_cannot_leak_to_other_faculty_or_anonymous(env,
     assert response.status_code==200
     assert application.id not in [row['id'] for row in response.json]
     with env[1].session_transaction() as state: state.clear()
-    assert application.id not in [row['id'] for row in env[1].get(url).json]
+    assert env[1].get(url).status_code == 401
     login(env[1],env[2]['student'])
     ids=[row['id'] for row in env[1].get(url).json]
     assert (application.id in ids) is (url == '/api/applications')

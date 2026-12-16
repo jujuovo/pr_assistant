@@ -45,7 +45,7 @@ def test_statistics_returns_computed_rank(env):
 def test_statistics_ties_share_rank(env):
     app, client, users = env
     _prepare(app)
-    login(client, users["student"])
+    login(client, users["admin"])
 
     # S2 与 S3 同为 60 分，都应并列第 2；S1 是 80 分
     with app.app_context():

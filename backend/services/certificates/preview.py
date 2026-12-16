@@ -3,13 +3,13 @@ import hashlib
 import re
 import shutil
 import uuid
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
-import pytz
 from flask import abort, current_app
 from extensions import db
 from legacy_models import Application
-from models import Student, Rule, SystemSettings
+from models import Student, Rule
+from services.application_period import require_application_period
 from certificate_models import CertificateAssessment
 from automation_models import utcnow
 from services.actors import actor
@@ -177,15 +177,6 @@ def _validate_confirmation(payload, pages, faculty_id):
     return values, name.strip(), award_date, rule, confirmed_terms, normalized_terms
 
 
-def _check_application_period():
-    settings = SystemSettings.query.first()
-    now = datetime.now(pytz.timezone('Asia/Shanghai')).replace(tzinfo=None)
-    if settings and (settings.system_status != 'online' or
-        (settings.application_start and now < settings.application_start.replace(tzinfo=None)) or
-        (settings.application_end and now > settings.application_end.replace(tzinfo=None))):
-        abort(409, description='当前不在申请开放时间')
-
-
 def save_preview(row, application, payload):
     user = actor()
     if user.role != 'student' or user.student_id != application.student_id:
@@ -201,7 +192,7 @@ def save_preview(row, application, payload):
     values, name, award_date, rule, confirmed_terms, normalized_terms = _validate_confirmation(payload, row.report['pages'], application.faculty_id)
     verify_originals(row)
     if payload['submit']:
-        _check_application_period()
+        require_application_period()
         from use_cases.cycles import pin_application_cycle
         policy = pin_application_cycle(application)
     else:

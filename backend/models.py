@@ -331,6 +331,15 @@ class FacultyScoreSettings(db.Model):
         return f"<FacultyScoreSettings faculty_id={self.faculty_id}>"
 
 
+class PasswordReset(db.Model):
+    __tablename__ = "password_reset"
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), primary_key=True)
+    digest = db.Column(db.String(64), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    attempts = db.Column(db.Integer, nullable=False)
+    approved_by = db.Column(db.Integer)
+
+
 # 验证码模型
 class Captcha(db.Model):
     __tablename__ = 'captcha'

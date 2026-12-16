@@ -14,7 +14,7 @@
           <div class="info-content">
             <div class="logo-area">
               <div class="logo">
-                <img src="/images/logo(1).png" alt="系统logo" style="width: 260px; height: 60px" />
+                <img :src="logoUrl" alt="厦门大学" style="width: 260px; height: 60px" />
               </div>
               <div class="logo-text">
                 <span class="system-name">推免加分系统</span>
@@ -46,7 +46,7 @@
                     <div class="time-item-content">
                       <div class="time-label">开放时间</div>
                       <div class="time-value">
-                        {{ applicationTimeStart }}
+                        {{ applicationTimeStart || (settingsLoading ? '' : '尚未公布') }}
                         <div v-if="settingsLoading" class="loading-spinner-small"></div>
                       </div>
                     </div>
@@ -58,7 +58,7 @@
                     <div class="time-item-content">
                       <div class="time-label">截止时间</div>
                       <div class="time-value">
-                        {{ applicationTimeEnd }}
+                        {{ applicationTimeEnd || (settingsLoading ? '' : '尚未公布') }}
                         <div v-if="settingsLoading" class="loading-spinner-small"></div>
                       </div>
                     </div>
@@ -167,7 +167,7 @@
                 <input
                   type="text"
                   v-model="registerForm.username"
-                  placeholder="请输入学号/工号 (5-20个字符)"
+                  placeholder="请输入学号（5 至 20 个字符）"
                   required
                   minlength="5"
                   maxlength="20"
@@ -186,15 +186,6 @@
                 />
               </div>
 
-              <div class="input-group">
-                <font-awesome-icon :icon="['fas', 'user-shield']" class="input-icon" />
-                <select v-model="registerForm.role" required @change="handleRoleChange">
-                  <option value="">请选择角色</option>
-                  <option value="student">学生</option>
-                  <option value="teacher">教师</option>
-                </select>
-              </div>
-
               <!-- 学院选择 -->
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'university']" class="input-icon" />
@@ -207,7 +198,7 @@
               </div>
 
               <!-- 系选择（仅学生显示） -->
-              <div class="input-group" v-if="registerForm.role === 'student'">
+              <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'building']" class="input-icon" />
                 <select
                   v-model="registerForm.departmentId"
@@ -226,7 +217,7 @@
               </div>
 
               <!-- 专业选择（仅学生显示） -->
-              <div class="input-group" v-if="registerForm.role === 'student'">
+              <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'graduation-cap']" class="input-icon" />
                 <select v-model="registerForm.majorId" required>
                   <option value="">请选择专业</option>
@@ -309,7 +300,7 @@
             <form
               v-else-if="activeTab === 'forgot'"
               class="login-form"
-              @submit.prevent="handleResetPassword"
+              @submit.prevent="confirmingReset ? handleResetPassword() : requestResetCode()"
             >
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'user']" class="input-icon" />
@@ -321,28 +312,25 @@
                 />
               </div>
 
-              <div class="input-group">
-                <font-awesome-icon :icon="['fas', 'lock']" class="input-icon" />
-                <input
-                  type="password"
-                  v-model="resetForm.newPassword"
-                  placeholder="请设置新密码"
-                  required
-                  minlength="6"
-                />
-              </div>
-
-              <div class="input-group">
-                <font-awesome-icon :icon="['fas', 'lock']" class="input-icon" />
-                <input
-                  type="password"
-                  v-model="resetForm.confirmPassword"
-                  placeholder="请确认新密码"
-                  required
-                  minlength="6"
-                />
-              </div>
-              <div class="input-group captcha-group">
+              <template v-if="confirmingReset">
+                <div class="input-group">
+                  <font-awesome-icon :icon="['fas', 'shield-alt']" class="input-icon" />
+                  <input v-model.trim="resetForm.emailCode" type="text" inputmode="numeric"
+                    autocomplete="one-time-code" placeholder="请输入 8 位邮箱验证码"
+                    maxlength="8" pattern="[0-9]{8}" required />
+                </div>
+                <div class="input-group">
+                  <font-awesome-icon :icon="['fas', 'lock']" class="input-icon" />
+                  <input v-model="resetForm.newPassword" type="password" autocomplete="new-password"
+                    placeholder="请设置新密码（至少 8 位）" minlength="8" required />
+                </div>
+                <div class="input-group">
+                  <font-awesome-icon :icon="['fas', 'lock']" class="input-icon" />
+                  <input v-model="resetForm.confirmPassword" type="password" autocomplete="new-password"
+                    placeholder="请确认新密码" minlength="8" required />
+                </div>
+              </template>
+              <div v-else class="input-group captcha-group">
                 <div style="display: flex; align-items: center; gap: 10px; width: 100%">
                   <div style="flex: 1; position: relative">
                     <font-awesome-icon :icon="['fas', 'shield-alt']" class="input-icon" />
@@ -377,10 +365,13 @@
 
               <div class="form-actions">
                 <div class="links-container">
-                  <a href="#" class="tab-link" @click.prevent="switchTab('login')"> 返回登录 </a>
+                  <a href="#" class="tab-link" @click.prevent="switchTab('login')">返回登录</a>
+                  <a href="#" class="tab-link" @click.prevent="toggleResetStep">
+                    {{ confirmingReset ? '重新获取验证码' : '已有邮箱验证码' }}
+                  </a>
                 </div>
                 <button type="submit" class="login-btn" :class="{ loading }" :disabled="loading">
-                  <span class="btn-text">重置</span>
+                  <span class="btn-text">{{ confirmingReset ? '确认重置密码' : '获取邮箱验证码' }}</span>
                   <div class="btn-loading">
                     <font-awesome-icon :icon="['fas', 'spinner']" spin />
                   </div>
@@ -395,12 +386,12 @@
               <p class="help-text">若密码遗忘可通过"忘记密码"进行重置</p>
             </template>
             <template v-else-if="activeTab === 'register'">
-              <p class="help-text">管理员账号请联系系统管理员开通</p>
+              <p class="help-text">仅开放学生注册，教师及管理员账号请联系管理员开通</p>
               <p class="help-text">如有疑问，请联系系统技术支持</p>
             </template>
             <template v-else-if="activeTab === 'forgot'">
-              <p class="help-text">请输入学号/工号以进行密码重置</p>
-              <p class="help-text">请妥善保管您的密码信息</p>
+              <p class="help-text">验证码将发送至已绑定邮箱，10 分钟内有效</p>
+              <p class="help-text">管理员账号须由另一位管理员核验后发码。未绑定邮箱或未收到邮件，请联系管理员。</p>
             </template>
           </div>
         </div>
@@ -417,6 +408,8 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
 import { useToastStore } from '@/stores/toast.js'
 import api from '@/services/api.js'
+
+const logoUrl = '/images/logo(1).png'
 
 // 添加小型加载动画样式
 const style = document.createElement('style')
@@ -469,6 +462,9 @@ const loadingOptions = ref(false)
 
 // 标签页切换函数
 const switchTab = (tab) => {
+  if (loading.value) return
+  confirmingReset.value = false
+  Object.assign(resetForm, { username: '', captcha: '', emailCode: '', newPassword: '', confirmPassword: '' })
   activeTab.value = tab
   // 切换标签页时刷新验证码
   refreshCaptcha()
@@ -523,7 +519,6 @@ const registerForm = reactive({
   name: '',
   password: '',
   confirmPassword: '',
-  role: '',
   facultyId: '',
   departmentId: '',
   majorId: '',
@@ -531,8 +526,10 @@ const registerForm = reactive({
 })
 
 // 忘记密码表单数据
+const confirmingReset = ref(false)
 const resetForm = reactive({
   username: '',
+  emailCode: '',
   newPassword: '',
   confirmPassword: '',
   captcha: ''
@@ -550,11 +547,11 @@ const settingsLoading = ref(false)
 
 // 注册表单验证
 const isRegisterFormValid = computed(() => {
-  const { username, name, password, confirmPassword, role, facultyId, departmentId, majorId } =
+  const { username, name, password, confirmPassword, facultyId, departmentId, majorId } =
     registerForm
 
   // 基本字段验证
-  if (!username || !name || !password || !confirmPassword || !role || !facultyId) {
+  if (!username || !name || !password || !confirmPassword || !facultyId) {
     return false
   }
 
@@ -569,7 +566,7 @@ const isRegisterFormValid = computed(() => {
   }
 
   // 学生需要验证系和专业
-  if (role === 'student' && (!departmentId || !majorId)) {
+  if (!departmentId || !majorId) {
     return false
   }
 
@@ -586,11 +583,10 @@ const isRegisterFormValid = computed(() => {
   return true
 })
 
-// 组件挂载时加载数据
-onMounted(async () => {
-  await Promise.all([loadFaculties(), loadPublicSystemInfo()])
-  // 加载验证码
-  refreshCaptcha()
+const systemInfo = ref(null)
+onMounted(() => {
+  loadFaculties()
+  loadPublicSystemInfo()
 })
 
 // 组件卸载时清除定时器，防止内存泄漏
@@ -607,6 +603,8 @@ const loadPublicSystemInfo = async () => {
     settingsLoading.value = true
     const response = await api.getPublicSystemInfo()
 
+    if (!response?.data || (response.code && response.code !== 200)) throw new Error('获取系统信息失败')
+    systemInfo.value = response.data
     // 格式化申请时间 - 数据在response.data对象中
     if (response.data && response.data.applicationStartTime) {
       applicationTimeStart.value = formatDate(response.data.applicationStartTime)
@@ -616,7 +614,8 @@ const loadPublicSystemInfo = async () => {
     }
   } catch (error) {
     console.error('加载公开系统信息失败:', error)
-    console.log('使用默认时间:', applicationTimeStart.value, applicationTimeEnd.value)
+    applicationTimeStart.value = '暂时无法获取'
+    applicationTimeEnd.value = '暂时无法获取'
   } finally {
     settingsLoading.value = false
   }
@@ -732,16 +731,6 @@ const loadMajors = async (departmentId) => {
   }
 }
 
-// 角色变化处理（注册用）
-const handleRoleChange = () => {
-  // 重置学院、系和专业选择
-  registerForm.facultyId = ''
-  registerForm.departmentId = ''
-  registerForm.majorId = ''
-  departments.value = []
-  majors.value = []
-}
-
 // 学院变化处理（注册用）
 const handleFacultyChange = () => {
   if (registerForm.facultyId) {
@@ -807,91 +796,23 @@ const handleLogin = async () => {
       captchaToken.value
     )
 
-    // 演示账号完成认证后直接进入对应角色首页；正式环境继续执行下方业务校验。
-    if (import.meta.env.MODE === 'demo') {
-      const demoRouteMap = {
-        student: '/student',
-        reviewer_level1: '/reviewer_level1',
-      reviewer_level2: '/reviewer_level2',
-      teacher: '/teacher',
-        admin: '/admin'
-      }
-      await router.replace(demoRouteMap[authStore.role] || '/login')
-      toastStore.success('登录成功')
-      return
-    }
-
-    // 检查系统维护状态
-    try {
-      const systemInfoResponse = await api.getPublicSystemInfo()
-      const systemStatus = systemInfoResponse.data?.status
-
-      // 如果系统处于维护模式且用户不是管理员，则阻止登录
-      if (systemStatus === '维护中' && authStore.role !== 'admin') {
+    // 公告加载不参与认证，不等待超时。申请窗口由提交接口独立校验。
+    if (import.meta.env.MODE !== 'demo') {
+      const info = systemInfo.value
+      if (info?.status === '维护中' && authStore.role !== 'admin') {
         await authStore.logout()
         toastStore.error('系统正在维护中，暂时无法登录，请稍后再试')
         return
       }
-    } catch (systemStatusError) {
-      console.error('系统状态检查失败:', systemStatusError)
-      // 如果获取系统状态失败，继续登录流程
-    }
-
-    // 学生角色登录时间验证
-    if (authStore.role === 'student') {
-      const now = new Date()
-
-      // 尝试重新获取最新的系统信息，确保时间准确
-      try {
-        const systemInfoResponse = await api.getPublicSystemInfo()
-        const startTimeStr = systemInfoResponse.data?.applicationStartTime
-        const endTimeStr = systemInfoResponse.data?.applicationEndTime
-
-        // 直接使用API返回的原始时间字符串，确保包含时区信息
-        if (!startTimeStr || !endTimeStr) {
-          throw new Error('系统时间配置不完整')
+      if (!info) {
+        toastStore.warning('已登录，系统公告暂不可用。请稍后在首页查看申请时间。', 4500)
+      } else if (authStore.role === 'student') {
+        const notices = {
+          upcoming: '申请尚未开始，可先查看资料并准备草稿。',
+          closed: '申请已结束，仍可查看个人记录。',
+          unconfigured: '申请时间尚未公布，请留意通知。'
         }
-
-        // 确保时间字符串包含时区信息
-        const processTimeString = (timeStr) => {
-          if (typeof timeStr === 'string') {
-            if (!timeStr.includes('+') && !timeStr.includes('Z')) {
-              // 如果没有时区信息，添加UTC+8时区标记
-              return timeStr.replace(' ', 'T') + '+08:00'
-            }
-            return timeStr
-          }
-          return timeStr
-        }
-
-        const processedStartTime = processTimeString(startTimeStr)
-        const processedEndTime = processTimeString(endTimeStr)
-
-        const startTime = new Date(processedStartTime)
-        const endTime = new Date(processedEndTime)
-
-        // 检查是否为有效日期
-        if (isNaN(startTime.getTime()) || isNaN(endTime.getTime())) {
-          throw new Error('系统时间格式错误')
-        }
-
-        // 检查当前时间是否在申请时间范围内
-        if (now < startTime) {
-          // 退出登录并提示错误
-          await authStore.logout()
-          toastStore.error(`申请未开始，开始时间：${formatDate(startTimeStr)}`)
-          return
-        } else if (now > endTime) {
-          await authStore.logout()
-          toastStore.error(`申请已结束，结束时间：${formatDate(endTimeStr)}`)
-          return
-        }
-      } catch (systemInfoError) {
-        console.error('时间验证失败:', systemInfoError)
-        // 获取失败时使用更明确的错误处理
-        await authStore.logout()
-        toastStore.error(`系统时间验证失败，请联系管理员`)
-        return
+        if (notices[info.applicationState]) toastStore.info(notices[info.applicationState], 4500)
       }
     }
 
@@ -934,19 +855,15 @@ const handleRegister = async () => {
     toastStore.error('请确认密码')
     return
   }
-  if (!registerForm.role) {
-    toastStore.error('请选择角色')
-    return
-  }
   if (!registerForm.facultyId) {
     toastStore.error('请选择学院')
     return
   }
-  if (registerForm.role === 'student' && !registerForm.departmentId) {
+  if (!registerForm.departmentId) {
     toastStore.error('请选择系')
     return
   }
-  if (registerForm.role === 'student' && !registerForm.majorId) {
+  if (!registerForm.majorId) {
     toastStore.error('请选择专业')
     return
   }
@@ -990,7 +907,7 @@ const handleRegister = async () => {
       username: registerForm.username,
       name: registerForm.name,
       password: registerForm.password,
-      role: registerForm.role,
+      role: 'student',
       facultyId: registerForm.facultyId,
       departmentId: registerForm.departmentId,
       majorId: registerForm.majorId,
@@ -1000,6 +917,7 @@ const handleRegister = async () => {
 
     // 注册成功后跳转到登录标签页
     toastStore.success('注册成功！请使用您的账号密码登录')
+    loading.value = false
     switchTab('login')
     // 清空注册表单
     Object.assign(registerForm, {
@@ -1007,7 +925,6 @@ const handleRegister = async () => {
       name: '',
       password: '',
       confirmPassword: '',
-      role: '',
       facultyId: '',
       departmentId: '',
       majorId: ''
@@ -1022,68 +939,56 @@ const handleRegister = async () => {
   }
 }
 
-// 密码重置处理
-const handleResetPassword = async () => {
-  // 检测输入框是否为空
-  if (!resetForm.username.trim()) {
-    toastStore.error('请输入学号/工号')
-    return
-  }
-  if (!resetForm.newPassword) {
-    toastStore.error('请设置新密码')
-    return
-  }
-  if (!resetForm.confirmPassword) {
-    toastStore.error('请确认新密码')
-    return
-  }
-  // 验证码验证
-  if (!resetForm.captcha.trim()) {
-    toastStore.error('请输入验证码')
-    return
-  }
-  if (!captchaToken.value) {
-    toastStore.error('验证码已失效，请刷新验证码')
-    return
-  }
+const toggleResetStep = () => {
+  if (loading.value) return
+  confirmingReset.value = !confirmingReset.value
+  Object.assign(resetForm, { captcha: '', emailCode: '', newPassword: '', confirmPassword: '' })
+  if (!confirmingReset.value) refreshCaptcha()
+}
 
-  // 密码一致性和长度验证
-  if (resetForm.newPassword !== resetForm.confirmPassword) {
-    toastStore.error('两次输入的密码不一致')
+const requestResetCode = async () => {
+  if (!resetForm.username.trim() || !resetForm.captcha.trim() || !captchaToken.value) {
+    toastStore.error('请填写账号和图形验证码')
     return
   }
-  if (resetForm.newPassword.length < 6) {
-    toastStore.error('密码长度不能少于6位')
-    return
-  }
-
   loading.value = true
-
   try {
-    // 调用密码重置函数，包含验证码和验证码token
-    await authStore.resetPassword(
-      resetForm.username,
-      resetForm.newPassword,
-      resetForm.captcha,
-      captchaToken.value
-    )
-
-    toastStore.success('密码重置成功！请使用新密码登录')
-    switchTab('login')
-    // 清空重置表单
-    Object.assign(resetForm, {
-      username: '',
-      newPassword: '',
-      confirmPassword: ''
+    const result = await api.requestResetCode({
+      username: resetForm.username.trim(),
+      captcha: resetForm.captcha,
+      captchaToken: captchaToken.value
     })
+    confirmingReset.value = true
+    toastStore.info(result.message, 5500)
   } catch (error) {
-    console.error('密码重置错误:', error)
-    toastStore.error(`密码重置失败: ${error.message || '请稍后重试'}`)
-    // 密码重置失败后刷新验证码
+    toastStore.error(error.message || '发送失败，请稍后重试', 4500)
+    resetForm.captcha = ''
     refreshCaptcha()
   } finally {
     loading.value = false
   }
+}
+
+const handleResetPassword = async () => {
+  if (!resetForm.username.trim() || !/^[0-9]{8}$/.test(resetForm.emailCode)) {
+    toastStore.error('请填写账号和 8 位邮箱验证码')
+    return
+  }
+  if (resetForm.newPassword !== resetForm.confirmPassword || resetForm.newPassword.length < 8) {
+    toastStore.error('请填写两次相同的新密码，至少 8 位')
+    return
+  }
+  loading.value = true
+  try {
+    await authStore.resetPassword(resetForm.username.trim(), resetForm.newPassword, resetForm.emailCode)
+    toastStore.success('密码重置成功，请使用新密码登录')
+  } catch (error) {
+    toastStore.error(error.message || '密码重置失败，请重新获取验证码', 4500)
+    return
+  } finally {
+    loading.value = false
+  }
+  switchTab('login')
 }
 </script>
 

@@ -94,13 +94,6 @@
       <button class="btn btn-outline" @click="batchEnable" :disabled="selectedUsers.length === 0">
         <font-awesome-icon :icon="['fas', 'check']" /> 启用选中
       </button>
-      <button
-        class="btn btn-outline"
-        @click="batchResetPassword"
-        :disabled="selectedUsers.length === 0"
-      >
-        <font-awesome-icon :icon="['fas', 'key']" /> 重置密码
-      </button>
       <button class="btn btn-outline" @click="batchDelete" :disabled="selectedUsers.length === 0">
         <font-awesome-icon :icon="['fas', 'trash']" /> 删除选中
       </button>
@@ -198,8 +191,8 @@
                   </button>
                   <button
                     class="btn-outline btn small-btn"
-                    @click="resetPassword(user.id)"
-                    title="重置密码"
+                    @click="approveRecovery(user)"
+                    title="核验身份并发送找回密码验证码"
                     :disabled="user.id === authStore.user?.id"
                     :class="{ 'btn-disabled': user.id === authStore.user?.id }"
                   >
@@ -375,10 +368,17 @@
             </div>
             <div class="form-row">
               <div class="form-group">
-                <label class="form-label">初始密码</label>
-                <input type="password" class="form-control" v-model="userForm.password" />
-                <div class="help-text">若不修改密码请留空，默认为123456</div>
+                <label class="form-label" for="account-email">找回密码邮箱</label>
+                <input id="account-email" type="email" class="form-control" v-model.trim="userForm.email"
+                  maxlength="120" placeholder="请核验本人邮箱后填写" />
               </div>
+              <div class="form-group" v-if="!editingUser">
+                <label class="form-label">初始密码</label>
+                <input type="password" class="form-control" v-model="userForm.password"
+                  required minlength="8" autocomplete="new-password" placeholder="至少 8 位" />
+              </div>
+            </div>
+            <div class="form-row">
               <div class="form-group">
                 <label class="form-label">状态</label>
                 <select class="form-control" v-model="userForm.status" required>
@@ -585,6 +585,7 @@ const userForm = reactive({
   role: 'student',
   username: '',
   name: '',
+  email: '',
   facultyId: '',
   departmentId: '',
   majorId: '',
@@ -1093,6 +1094,7 @@ const editUser = (user) => {
     role: user.role,
     username: user.username,
     name: user.name,
+    email: user.email || '',
     facultyId: user.facultyId || '',
     departmentId: user.departmentId || '',
     majorId: user.majorId || '',
@@ -1131,6 +1133,7 @@ const saveUser = async () => {
       role: userForm.role,
       username: username,
       name: userForm.name,
+      email: userForm.email,
       status: userForm.status,
       facultyId: userForm.facultyId,
       ...(userForm.role === 'student'
@@ -1143,12 +1146,7 @@ const saveUser = async () => {
           })
     }
 
-    // 如果提供了密码，则包含密码字段；如果是新用户且未提供密码，则使用默认密码
-    if (userForm.password) {
-      userData.password = userForm.password
-    } else if (!editingUser.value) {
-      userData.password = '123456'
-    }
+    if (!editingUser.value) userData.password = userForm.password
 
     let response
     if (editingUser.value) {
@@ -1220,35 +1218,20 @@ const toggleUserStatus = async (userId, status) => {
   }
 }
 
-const resetPassword = async (userId) => {
-  if (confirm('确定要重置该用户的密码吗？')) {
-    try {
-      isLoading.value = true
-      const newPassword = prompt('请输入新密码（留空则使用默认密码123456）:', '') || '123456'
-
-      const response = await fetch(
-        `/api/admin/users/${userId}/reset-password?currentUserId=${authStore.user?.id || ''}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ newPassword: newPassword })
-        }
-      )
-
-      if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.message || '操作失败')
-      }
-
-      toastStore.success('密码重置成功')
-    } catch (error) {
-      console.error('重置密码失败:', error)
-      toastStore.error(error.message || '重置密码失败，请稍后重试')
-    } finally {
-      isLoading.value = false
-    }
+const approveRecovery = async (user) => {
+  if (!user.email) {
+    toastStore.error('该账号未绑定邮箱。请先核验身份并补充邮箱。')
+    return
+  }
+  if (!confirm('已核验 ' + user.name + '（' + user.username + '）的身份并确认绑定邮箱无误？批准后，系统将发送一次性密码重置验证码。')) return
+  isLoading.value = true
+  try {
+    const result = await api.apiRequest('/admin/users/' + user.id + '/reset-password', 'POST', { approve: true })
+    toastStore.success(result.message)
+  } catch (error) {
+    toastStore.error(error.message || '发送失败，请稍后重试')
+  } finally {
+    isLoading.value = false
   }
 }
 
@@ -1355,47 +1338,6 @@ const batchEnable = async () => {
   }
 }
 
-const batchResetPassword = async () => {
-  if (confirm(`确定要重置选中 ${selectedUsers.value.length} 个用户的密码吗？`)) {
-    try {
-      isLoading.value = true
-      const newPassword = prompt('请输入新密码（留空则使用默认密码123456）:', '') || '123456'
-
-      // 批量重置密码（逐个调用API）
-      const promises = selectedUsers.value.map((userId) =>
-        fetch(
-          `/api/admin/users/${userId}/reset-password?currentUserId=${authStore.user?.id || ''}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ newPassword: newPassword })
-          }
-        )
-      )
-
-      const responses = await Promise.all(promises)
-
-      // 检查是否所有请求都成功
-      for (const response of responses) {
-        if (!response.ok) {
-          throw new Error('批量重置密码失败')
-        }
-      }
-
-      selectedUsers.value = []
-      selectAll.value = false
-      toastStore.success('选中用户的密码已重置')
-    } catch (error) {
-      console.error('批量重置密码失败:', error)
-      toastStore.error('操作失败，请稍后重试')
-    } finally {
-      isLoading.value = false
-    }
-  }
-}
-
 const batchDelete = async () => {
   if (confirm(`确定要删除选中的 ${selectedUsers.value.length} 个用户吗？此操作不可恢复！`)) {
     try {
@@ -1437,8 +1379,10 @@ const closeModal = () => {
     role: 'student',
     username: '',
     name: '',
-    faculty: 'cs',
-    major: 'cs',
+    email: '',
+    facultyId: '',
+    departmentId: '',
+    majorId: '',
     roleName: '',
     password: '',
     status: 'active'

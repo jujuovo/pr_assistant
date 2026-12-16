@@ -25,6 +25,7 @@
               上传图片限制：JPG、PNG格式，大小不超过{{ avatarSizeLimit }}MB
             </div>
             <button
+              type="button"
               class="btn btn-outline reset-avatar-btn"
               @click="resetAvatar"
               :disabled="uploadingAvatar"
@@ -51,7 +52,7 @@
           >
             <label class="form-label">{{ field.label }}</label>
             <input
-              type="text"
+              :type="field.key === 'email' ? 'email' : 'text'"
               class="form-control"
               v-model="profile[field.key]"
               :placeholder="field.placeholder"
@@ -61,6 +62,11 @@
           </div>
         </div>
 
+        <div v-if="isEditing && emailChanged" class="form-group">
+          <label for="recovery-password" class="form-label">修改找回密码邮箱，请验证当前密码</label>
+          <input id="recovery-password" v-model="recoveryPassword" type="password"
+            class="form-control" required autocomplete="current-password" />
+        </div>
         <div v-if="isEditing" class="form-actions">
           <button type="button" class="btn btn-outline" @click="cancelEdit" :disabled="saving">
             取消
@@ -163,6 +169,8 @@ const avatarSizeLimit = computed(() => systemSettings.value.avatarFileSizeLimit 
 
 const originalProfile = ref({})
 const profile = reactive({})
+const recoveryPassword = ref('')
+const emailChanged = computed(() => profile.email !== originalProfile.value.email)
 
 // 计算头像URL，确保包含完整的服务器地址前缀
 const getAvatarUrl = computed(() => {
@@ -230,15 +238,15 @@ const formFieldsConfig = {
         { key: 'adminId', label: '账号', editable: false }
       ],
       [
-        { key: 'faculty', label: '学院', editable: true, required: true },
-        { key: 'roleName', label: '角色', editable: true, placeholder: '管理员' }
+        { key: 'faculty', label: '学院', editable: false },
+        { key: 'roleName', label: '角色', editable: false, placeholder: '管理员' }
       ],
       [
         { key: 'email', label: '电子邮箱', editable: true },
         { key: 'phone', label: '手机号码', editable: true }
       ]
     ],
-    editableFields: ['name', 'faculty', 'roleName', 'email', 'phone']
+    editableFields: ['name', 'email', 'phone']
   }
 }
 
@@ -255,6 +263,7 @@ const getEditableFields = () => {
 }
 
 const toggleEdit = () => {
+  recoveryPassword.value = ''
   if (isEditing.value) {
     // 取消编辑，恢复原始数据
     Object.assign(profile, originalProfile.value)
@@ -267,6 +276,7 @@ const toggleEdit = () => {
 }
 
 const cancelEdit = () => {
+  recoveryPassword.value = ''
   Object.assign(profile, originalProfile.value)
   isEditing.value = false
 }
@@ -353,6 +363,7 @@ const saveProfile = async () => {
       }
     })
 
+    if (emailChanged.value) updateData.currentPassword = recoveryPassword.value
     // 调用API更新个人信息
     const response = await api.updateProfile(updateData)
 
@@ -370,6 +381,7 @@ const saveProfile = async () => {
     console.error('保存失败:', error)
     toastStore.error(`保存失败: ${error.message || '请稍后重试'}`)
   } finally {
+    recoveryPassword.value = ''
     saving.value = false
   }
 }

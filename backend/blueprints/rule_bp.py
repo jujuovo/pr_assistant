@@ -12,7 +12,7 @@
 - 根据申请信息匹配规则
 """
 
-from flask import Blueprint, request, jsonify
+from flask import abort, Blueprint, request, jsonify
 from models import Rule, RuleCalculation
 from extensions import db
 import traceback
@@ -20,6 +20,7 @@ import json
 from utils.rule_engine import RuleEngine
 from use_cases.rule_versions import publish_rule_version
 from services.actors import actor
+from services.request_filters import organization_filters
 from use_cases.structured_rules import (
     StructuredRuleError, create_rule_draft, disable_rule,
     optional_total_score_cap, list_uncovered_terms, preview_rule, publish_draft, serialize_rule,
@@ -38,6 +39,14 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 # 创建蓝图实例
 rule_bp = Blueprint("rule", __name__, url_prefix="/api")
+
+
+@rule_bp.before_request
+def protect_legacy_rule_writes():
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.path.startswith(("/api/rules", "/api/calculations/")):
+        user = actor()
+        if request.endpoint not in {"rule.match_rules", "rule.calculate_rule_score"} and user.role != "admin":
+            abort(403, description="仅管理员可修改规则")
 
 
 def _structured_error(error):
@@ -214,7 +223,7 @@ def get_rules():
     status = request.args.get("status")
     level = request.args.get("level")
     name = request.args.get("name")
-    faculty_id = request.args.get("faculty_id")
+    faculty_id = organization_filters(fields=("faculty",), short=True).get("faculty_id")
 
     # 构建查询
     query = Rule.query

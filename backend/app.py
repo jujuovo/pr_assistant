@@ -7,7 +7,8 @@ Flask应用主入口文件
 """
 
 from flask import Flask, request, jsonify, send_from_directory, make_response
-from flask_cors import CORS
+from services.http_security import install_http_security
+from services.actors import actor
 from flask_migrate import Migrate
 import os
 import logging
@@ -20,15 +21,6 @@ import pytz
 
 # 创建应用实例
 app = Flask(__name__)
-
-# 配置CORS，支持跨域请求
-CORS(
-    app,
-    origins="*",
-    supports_credentials=True,
-    allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
-    methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-)
 
 # 加载配置
 app.config.from_object("config.Config")
@@ -75,6 +67,7 @@ migrate = Migrate(app, db)
 
 # 初始化session
 session.init_app(app)
+install_http_security(app)
 
 # 先创建数据库对象，再导入模型
 from models import User, Rule
@@ -188,15 +181,11 @@ def uploaded_graduate_file(filename):
         return jsonify({"error": "文件下载失败"}), 500
 
 
-# 配置静态文件服务
+# Legacy application files have no live ownership table. Do not serve by filename.
 @app.route("/uploads/<path:filename>")
 def uploaded_file(filename):
-    response = send_from_directory(app.config["UPLOAD_FOLDER"], filename)
-    # 使用安全的方式处理中文文件名
-    response.headers["Content-Disposition"] = (
-        f"attachment; filename*=UTF-8" "={quote(filename)}"
-    )
-    return response
+    actor()
+    return jsonify(error="旧附件入口已下线，请从材料详情查看附件"), 410
 
 
 # 配置头像文件的静态服务
@@ -207,44 +196,6 @@ def uploaded_avatar(filename):
     response.headers["Content-Disposition"] = (
         f"inline; filename*=UTF-8" "={quote(filename)}"
     )
-    return response
-
-
-# 配置普通文件的静态服务
-@app.route("/uploads/files/<path:filename>")
-def uploaded_app_file(filename):
-    # 检查文件是否是图片或PDF
-    is_image = filename.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))
-    is_pdf = filename.lower().endswith(".pdf")
-    response = send_from_directory(app.config["FILE_FOLDER"], filename)
-
-    if is_image or is_pdf:
-        # 图片和PDF文件设置为内联显示
-        response.headers["Content-Disposition"] = (
-            f"inline; filename*=UTF-8" "={quote(filename)}"
-        )
-        # 根据文件类型设置正确的Content-Type
-        if is_image:
-            # 根据文件扩展名设置对应的图片Content-Type
-            if filename.lower().endswith('.png'):
-                response.headers["Content-Type"] = "image/png"
-            elif filename.lower().endswith('.jpg') or filename.lower().endswith('.jpeg'):
-                response.headers["Content-Type"] = "image/jpeg"
-            elif filename.lower().endswith('.gif'):
-                response.headers["Content-Type"] = "image/gif"
-            elif filename.lower().endswith('.webp'):
-                response.headers["Content-Type"] = "image/webp"
-            else:
-                # 默认图片类型
-                response.headers["Content-Type"] = "image/jpeg"
-        elif is_pdf:
-            response.headers["Content-Type"] = "application/pdf"
-    else:
-        # 其他文件设置为附件下载
-        response.headers["Content-Disposition"] = (
-            f"attachment; filename*=UTF-8" "={quote(filename)}"
-        )
-
     return response
 
 

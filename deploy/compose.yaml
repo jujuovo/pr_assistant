@@ -6,6 +6,7 @@ x-app: &app
   env_file: ${APP_ENV_FILE:-.env}
   environment:
     APP_ENV: production
+    PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST to the TLS hostname}
     APP_DATA_ROOT: /data
     OCR_MODEL_ROOT: /models
     PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: 'True'
@@ -49,8 +50,14 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.frontend
     restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST to the TLS hostname}
+      NGINX_ENVSUBST_FILTER: ^PUBLIC_HOST
+    volumes:
+      - ./tls:/etc/nginx/tls:ro
     ports:
-      - '127.0.0.1:8080:80'
+      - '${PUBLIC_BIND_IP:-127.0.0.1}:80:80'
+      - '${PUBLIC_BIND_IP:-127.0.0.1}:443:443'
     depends_on:
       - web
 volumes:

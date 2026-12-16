@@ -31,6 +31,8 @@ from services.certificates.service import (authorize_application, validate_selec
 from services.legacy_application_policy import (application_actor, bind_student_identity,
     authorize_write, validate_edit, protect_deletion)
 from services.actors import actor
+from services.request_filters import organization_filters, single_argument
+from services.application_period import require_application_period
 from services.materials.service import has_linked_material, scope_application_query
 from blueprints.score_bp import update_student_statistics
 from material_models import MaterialRecord
@@ -139,26 +141,17 @@ def application_http_error(error):
 # 获取所有申请
 @application_bp.route("/applications", methods=["GET"])
 def get_applications():
+    query = scope_application_query(Application.query).filter_by(**organization_filters())
     # 获取查询参数
-    student_id = request.args.get("studentId")
+    student_id = single_argument("studentId", "student_id")
     student_name = request.args.get("studentName")
     status = request.args.get("status")
     application_type = request.args.get("applicationType")
     reviewed_by = request.args.get("reviewedBy")
     reviewed_start_date = request.args.get("reviewedStartDate")
     reviewed_end_date = request.args.get("reviewedEndDate")
-    faculty_id = request.args.get("facultyId")
-    department_id = request.args.get("departmentId")
-    major_id = request.args.get("majorId")
     department_name = request.args.get("department")
     major_name = request.args.get("major")
-
-    # 构建查询
-    query = scope_application_query(Application.query)
-
-    # 按学院筛选
-    if faculty_id:
-        query = query.filter_by(faculty_id=faculty_id)
 
     if student_id:
         query = query.filter_by(student_id=student_id)
@@ -175,29 +168,12 @@ def get_applications():
     if reviewed_by:
         query = query.filter(Application.reviewed_by.like(f"%{reviewed_by}%"))
 
-    if department_id:
-        query = query.filter_by(department_id=department_id)
-    elif department_name:
-        # 按系名称筛选（支持部分匹配）
-
-        # 先根据名称获取所有匹配的系ID
-        departments = Department.query.filter(
-            Department.name.like(f"%{department_name}%")
-        ).all()
-        if departments:
-            department_ids = [dept.id for dept in departments]
-            query = query.filter(Application.department_id.in_(department_ids))
-
-    if major_id:
-        query = query.filter_by(major_id=major_id)
-    elif major_name:
-        # 按专业名称筛选（支持部分匹配）
-
-        # 先根据名称获取所有匹配的专业ID
-        majors = Major.query.filter(Major.name.like(f"%{major_name}%")).all()
-        if majors:
-            major_ids = [major.id for major in majors]
-            query = query.filter(Application.major_id.in_(major_ids))
+    if department_name:
+        query = query.filter(Application.department_id.in_(
+            db.session.query(Department.id).filter(Department.name.contains(department_name, autoescape=True))))
+    if major_name:
+        query = query.filter(Application.major_id.in_(
+            db.session.query(Major.id).filter(Major.name.contains(major_name, autoescape=True))))
 
     # 审核时间筛选
     if reviewed_start_date:
@@ -206,8 +182,7 @@ def get_applications():
             start_date = datetime.fromisoformat(reviewed_start_date)
             query = query.filter(Application.reviewed_at >= start_date)
         except (ValueError, TypeError):
-            # 如果日期格式无效，忽略该筛选条件
-            pass
+            abort(400, description="审核日期格式无效")
 
     if reviewed_end_date:
         try:
@@ -218,8 +193,7 @@ def get_applications():
             )
             query = query.filter(Application.reviewed_at <= end_date)
         except (ValueError, TypeError):
-            # 如果日期格式无效，忽略该筛选条件
-            pass
+            abort(400, description="审核日期格式无效")
 
     applications = query.all()
     app_list = []
@@ -342,14 +316,14 @@ def get_applications():
 # 获取单个申请
 @application_bp.route("/applications/<int:id>", methods=["GET"])
 def get_application(id):
+    actor()
     from automation_models import AutomationBatch
     from services.automation import authorize
     automation = AutomationBatch.query.filter_by(application_id=id).first()
     if automation:
         authorize(automation)
     app = Application.query.get_or_404(id)
-    if CertificateAssessment.query.filter_by(application_id=id).first() or has_linked_material(id):
-        authorize_application(app)
+    authorize_application(app)
 
     # 转换文件路径格式
     processed_files = []
@@ -501,6 +475,8 @@ def create_application():
         # 使用转换后的数据
         data = transformed_data
         bind_student_identity(data, user)
+        if data.get("status", "pending") == "pending":
+            require_application_period()
         blocked = migrated_material_response(data)
         if blocked is not None:
             return blocked
@@ -807,6 +783,8 @@ def update_application(id):
         # 使用转换后的数据
         data = transformed_data
         validate_edit(data, application)
+        if data.get("status", application.status) == "pending":
+            require_application_period()
         blocked = migrated_material_response(data, application)
         if blocked is not None:
             return blocked
@@ -1231,12 +1209,11 @@ def delete_application(id):
 # 获取待审核申请
 @application_bp.route("/applications/pending", methods=["GET"])
 def get_pending_applications():
+    query = scope_application_query(Application.query.filter_by(status="pending"))
+    query = query.filter_by(**organization_filters())
     # 获取查询参数
-    faculty_id = request.args.get("facultyId")
-    department_id = request.args.get("departmentId")
-    major_id = request.args.get("majorId")
     application_type = request.args.get("applicationType")
-    student_id = request.args.get("studentId")
+    student_id = single_argument("studentId", "student_id")
     student_name = request.args.get("studentName")
 
     # 构建查询
@@ -1249,19 +1226,9 @@ def get_pending_applications():
         MaterialRecord.status.in_(("submitted", "under_review")),
         MaterialRecord.rule_version_id.isnot(None),
     )
-    query = scope_application_query(Application.query.filter_by(status="pending")).filter(
+    query = query.filter(
         or_(~Application.id.in_(linked_ids), Application.id.in_(reviewable_ids))
     )
-
-    # 按学院筛选
-    if faculty_id:
-        query = query.filter_by(faculty_id=faculty_id)
-
-    if department_id:
-        query = query.filter_by(department_id=department_id)
-
-    if major_id:
-        query = query.filter_by(major_id=major_id)
 
     if application_type:
         query = query.filter_by(application_type=application_type)

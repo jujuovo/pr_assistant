@@ -12,7 +12,8 @@
 """
 
 from flask import Blueprint, request, jsonify, make_response, session
-from models import User, Faculty, Department, Major, Student, Captcha
+from models import User, Faculty, Department, Major, Student, Captcha, SystemSettings
+from sqlalchemy.exc import SQLAlchemyError
 from datetime import datetime, timedelta, timezone
 import pytz
 from extensions import db
@@ -21,6 +22,10 @@ import base64
 from io import BytesIO
 import uuid
 import hashlib
+import re
+from services.actors import password_stamp
+from services.request_filters import positive_id, valid_student_id
+from services.password_recovery import mail_configured, issue_code, redeem_code
 
 # 引入组织信息管理模块
 from .organization_bp import (
@@ -66,8 +71,8 @@ def validate_captcha(captcha_input, captcha_token):
     Returns:
         tuple: (是否验证成功, 错误消息)
     """
-    # 验证验证码
-    print(f"验证验证码: 输入={captcha_input.lower()}, token={captcha_token}")
+    if not isinstance(captcha_input, str) or not isinstance(captcha_token, str):
+        return False, "请填写图形验证码"
 
     # 从数据库中获取验证码
     captcha = Captcha.query.filter_by(token=captcha_token).first()
@@ -86,16 +91,11 @@ def validate_captcha(captcha_input, captcha_token):
         db.session.commit()
         return False, "验证码已过期，请刷新页面获取新验证码"
 
-    # 验证验证码内容
-    if captcha_input.lower() != captcha.text:
-        print(f"验证码不匹配：输入={captcha_input.lower()}, 存储={captcha.text}")
-        return False, "验证码错误"
-
-    # 验证成功后删除验证码
-    db.session.delete(captcha)
+    matches = captcha_input.lower() == captcha.text
+    consumed = Captcha.query.filter_by(id=captcha.id, token=captcha_token).delete()
     db.session.commit()
-
-    print("验证码验证成功")
+    if consumed != 1 or not matches:
+        return False, "图形验证码错误或已失效，请刷新后重试"
     return True, None
 
 
@@ -154,8 +154,6 @@ def get_captcha():
         # 注意：根据captcha.py的实现，返回值顺序是 (captcha_image, captcha_text)
         captcha_image, captcha_text = generate_captcha()
 
-        print(f"生成验证码: {captcha_text}")
-
         # 生成唯一的token
         captcha_token = str(uuid.uuid4())
 
@@ -172,7 +170,6 @@ def get_captcha():
         )
         db.session.add(captcha)
         db.session.commit()
-        print(f"验证码已存储到数据库，token: {captcha_token}, 用户标识符: {user_identifier[:8]}")
 
         # 将图片转换为base64字符串
         buffer = BytesIO()
@@ -196,7 +193,11 @@ def login_options():
 # 登录接口 - POST请求处理
 @auth_bp.route("/login", methods=["POST"])
 def login():
-    data = request.get_json()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("username"), str) or not isinstance(data.get("password"), str):
+        return jsonify(message="请填写账号和密码"), 400
+    if len(data["password"].encode()) > 72:
+        return jsonify(message="密码长度不能超过 72 字节"), 400
     username = data.get("username")
     password = data.get("password")
     captcha_input = data.get("captcha")
@@ -216,33 +217,33 @@ def login():
     if not captcha_valid:
         return jsonify({"message": error_message}), 400
 
-    print("验证码验证成功")
-
     # 查找用户
     user = User.query.filter_by(username=username).first()
 
-    if not user:
-        return jsonify({"message": "用户不存在"}), 401
+    if not user or user.status != "active" or not user.check_password(password):
+        return jsonify(message="账号或密码错误，或账号已停用"), 401
 
-    if user.status == "disabled":
-        return jsonify({"message": "账户已被禁用"}), 401
-
-    # 验证密码
-    if not user.check_password(password):
-        return jsonify({"message": "密码错误"}), 401
-
-    # 验证码已在验证成功后删除
+    # An explicit maintenance setting is authoritative even if the public
+    # announcement is stale or still loading. Missing announcements are optional.
+    if user.role != "admin":
+        try:
+            settings = SystemSettings.query.order_by(SystemSettings.id).first()
+            if settings and settings.system_status in ("maintenance", "维护中"):
+                return jsonify(message="系统正在维护中，请稍后再试"), 503
+        except SQLAlchemyError:
+            db.session.rollback()
 
     # 更新最后登录时间
     user.last_login = datetime.now(pytz.timezone("Asia/Shanghai"))
     db.session.commit()
 
     # 设置会话变量
+    session.clear()
+    session["password_stamp"] = password_stamp(user)
     session["user_id"] = user.id
     session["username"] = user.username
     session["role"] = user.role
     session["logged_in"] = True
-    print(f"已设置会话信息: 用户ID={user.id}, 用户名={user.username}")
 
     # 获取学院、系和专业名称
 
@@ -281,7 +282,7 @@ def login():
     # 返回用户信息（不包含密码）
     return (
         jsonify(
-            {"user": user_data, "message": "登录成功", "session_id": session.get("_id")}
+            {"user": user_data, "message": "登录成功"}
         ),
         200,
     )
@@ -290,157 +291,79 @@ def login():
 # 注册接口
 @auth_bp.route("/register", methods=["POST"])
 def register():
-    data = request.get_json()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(message="请提供注册信息"), 400
+    if data.get("role") != "student":
+        return jsonify(message="仅允许学生注册，其他账号请联系管理员开通"), 403
+    username, name, password = data.get("username"), data.get("name"), data.get("password")
+    if not valid_student_id(username) or len(username) < 5:
+        return jsonify(message="学号需要 5 至 20 个字符，且必须包含数字"), 400
+    if not isinstance(name, str) or not 2 <= len(name.strip()) <= 20:
+        return jsonify(message="姓名长度必须为 2 至 20 个字符"), 400
+    if not isinstance(password, str) or len(password) < 6 or len(password.encode()) > 72:
+        return jsonify(message="密码至少 6 位且不能超过 72 字节"), 400
+    ok, error = validate_captcha(data.get("captcha"), data.get("captchaToken"))
+    if not ok:
+        return jsonify(message=error), 400
 
-    # 基本数据验证
-    if not data:
-        return jsonify({"message": "请求数据不能为空"}), 400
+    faculty_id = positive_id(data.get("facultyId"), "facultyId")
+    department_id = positive_id(data.get("departmentId"), "departmentId")
+    major_id = positive_id(data.get("majorId"), "majorId")
+    if (not db.session.get(Faculty, faculty_id)
+            or not Department.query.filter_by(id=department_id, faculty_id=faculty_id).first()
+            or not Major.query.filter_by(id=major_id, department_id=department_id).first()):
+        return jsonify(message="请检查学院、系和专业是否匹配"), 400
+    if User.query.filter_by(username=username).first() or Student.query.filter_by(student_id=username).first():
+        return jsonify(message="账号或学号已存在，请联系管理员核验身份"), 409
 
-    # 验证码验证
-    captcha_input = data.get("captcha")
-    captcha_token = data.get("captchaToken")
-
-    if not captcha_input:
-        return jsonify({"message": "验证码不能为空"}), 400
-
-    if not captcha_token:
-        return jsonify({"message": "验证码token不能为空"}), 400
-
-    # 使用通用验证码验证函数
-    captcha_valid, error_message = validate_captcha(captcha_input, captcha_token)
-    if not captcha_valid:
-        return jsonify({"message": error_message}), 400
-
-    print("验证码验证成功")
-
-    required_fields = ["username", "name", "role", "password"]
-    for field in required_fields:
-        if field not in data or not data[field]:
-            return jsonify({"message": f"{field}是必填字段"}), 400
-
-    # 检查用户名是否已存在
-    existing_user = User.query.filter_by(username=data["username"]).first()
-    if existing_user:
-        return jsonify({"message": "用户名已存在"}), 400
-
-    # 验证用户名和姓名长度
-    if len(data["username"]) < 5 or len(data["username"]) > 20:
-        return jsonify({"message": "用户名长度必须在5-20个字符之间"}), 400
-    
-    if len(data["name"]) < 2 or len(data["name"]) > 20:
-        return jsonify({"message": "姓名长度必须在2-20个字符之间"}), 400
-
-    # 获取关联ID并将空字符串转换为None
-    faculty_id = data.get("facultyId") or None
-    department_id = data.get("departmentId") or None
-    major_id = data.get("majorId") or None
-
-    # 学生角色验证
-    if data["role"] == "student":
-        # 验证学生必填的关联字段
-        if not faculty_id or not department_id or not major_id:
-            return jsonify({"message": "学生注册必须选择学院、系和专业"}), 400
-
-        # 验证关联ID是否存在
-        faculty = Faculty.query.get(faculty_id)
-        department = Department.query.get(department_id)
-        major = Major.query.get(major_id)
-
-        if not faculty:
-            return jsonify({"message": "学院不存在"}), 400
-        if not department:
-            return jsonify({"message": "系不存在"}), 400
-        if not major:
-            return jsonify({"message": "专业不存在"}), 400
-
+    from sqlalchemy.exc import IntegrityError
     try:
-        # 学生角色需要先处理Student记录
-        student_id = None
-        if data["role"] == "student":
-            # 检查是否已存在对应的Student记录
-            existing_student = Student.query.filter_by(
-                student_id=data["username"]
-            ).first()
-            if not existing_student:
-                # 如果不存在，创建新的Student记录
-                new_student = Student(
-                    student_id=data["username"],
-                    student_name=data["name"],
-                    faculty_id=faculty_id,
-                    department_id=department_id,
-                    major_id=major_id,
-                )
-                db.session.add(new_student)
-                db.session.flush()  # 立即刷新以确保学生记录已创建
-            student_id = data["username"]
-
-        # 创建新用户
-        new_user = User(
-            username=data["username"],
-            name=data["name"],
-            role=data["role"],
-            avatar="/images/default-avatar.jpg",  # 统一使用默认头像
-            faculty_id=faculty_id,
-            department_id=department_id if data["role"] == "student" else None,
-            major_id=major_id if data["role"] == "student" else None,
-            student_id=student_id,
-            email="",  # 默认值
-            phone="",  # 默认值
-            role_name="审核员" if data["role"] == "teacher" else None,  # 默认值
-        )
-
-        # 设置密码（哈希）- 如果没有提供密码，使用默认密码
-        new_user.set_password(data.get("password", "123456"))
-
-        db.session.add(new_user)
-
-        # 提交事务
+        student = Student(student_id=username, student_name=name.strip(), faculty_id=faculty_id,
+                          department_id=department_id, major_id=major_id)
+        db.session.add(student)
+        db.session.flush()
+        user = User(username=username, name=name.strip(), role="student", student_id=username,
+                    faculty_id=faculty_id, department_id=department_id, major_id=major_id,
+                    avatar="/images/default-avatar.jpg")
+        user.set_password(password)
+        db.session.add(user)
         db.session.commit()
-
-        return jsonify({"message": "注册成功"}), 201
-    except Exception as e:
-        # 发生异常时回滚事务
+    except IntegrityError:
         db.session.rollback()
-        return jsonify({"message": f"注册失败: {str(e)}"}), 500
+        return jsonify(message="账号或学号已存在，请联系管理员核验身份"), 409
+    return jsonify(message="注册成功"), 201
 
 
-# 密码重置接口
-@auth_bp.route("/reset-password", methods=["POST"])
+@auth_bp.post("/reset-password/code")
+def request_reset_code():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("username"), str) or not data["username"].strip():
+        return jsonify(message="请输入学号或工号"), 400
+    ok, error = validate_captcha(data.get("captcha"), data.get("captchaToken"))
+    if not ok:
+        return jsonify(message=error), 400
+    if not mail_configured():
+        return jsonify(message="邮件服务未配置，请联系系统管理员"), 503
+    issue_code(User.query.filter_by(username=data["username"].strip()).first())
+    # Avoid disclosing the existence, email or role of a particular account.
+    return jsonify(message="如账号可自助找回，验证码将发送至已绑定邮箱。未收到请联系管理员核验身份。"), 202
+
+
+@auth_bp.post("/reset-password")
 def reset_password():
-    data = request.get_json()
-
-    # 验证码验证
-    captcha_input = data.get("captcha")
-    captcha_token = data.get("captchaToken")
-
-    if not captcha_input:
-        return jsonify({"message": "验证码不能为空"}), 400
-
-    if not captcha_token:
-        return jsonify({"message": "验证码token不能为空"}), 400
-
-    # 使用通用验证码验证函数
-    captcha_valid, error_message = validate_captcha(captcha_input, captcha_token)
-    if not captcha_valid:
-        return jsonify({"message": error_message}), 400
-
-    print("验证码验证成功")
-
-    username = data.get("username")
-    new_password = data.get("newPassword")
-
-    # 查找用户
-    user = User.query.filter_by(username=username).first()
-
-    if not user:
-        return jsonify({"message": "用户不存在"}), 404
-
-    # 设置新密码
-    user.set_password(new_password)
-
-    db.session.commit()
-
-    return jsonify({"message": "密码重置成功"}), 200
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(message="请填写重置信息"), 400
+    username, code, password = data.get("username"), data.get("emailCode"), data.get("newPassword")
+    if not isinstance(username, str) or not isinstance(code, str) or not re.fullmatch(r"[0-9]{8}", code):
+        return jsonify(message="请填写账号及 8 位邮箱验证码"), 400
+    if not isinstance(password, str) or len(password) < 8 or len(password.encode()) > 72:
+        return jsonify(message="密码至少 8 位且不能超过 72 字节"), 400
+    if not redeem_code(username.strip(), code, password):
+        return jsonify(message="邮箱验证码无效或已过期，请重新获取"), 400
+    session.clear()
+    return jsonify(message="密码重置成功"), 200
 
 
 # 获取所有学院（用于注册选择）

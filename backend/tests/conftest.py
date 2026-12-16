@@ -9,10 +9,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("SQLITE_FOREIGN_KEYS", "0")
 
 import pytest
-from datetime import date
+from datetime import date, datetime
 from flask import Flask
 from extensions import db
-from models import Faculty, Department, Major, Student, User
+from models import Faculty, Department, Major, Student, User, SystemSettings
 from blueprints.application_bp import application_bp
 from blueprints.certificate_bp import certificate_bp
 from blueprints.workflow_bp import workflow_bp
@@ -83,6 +83,8 @@ def env(tmp_path):
     app.config['UPLOAD_FOLDER'] = str(tmp_path / 'uploads')
     with app.app_context():
         db.create_all()
+        db.session.add(SystemSettings(application_start=datetime(2000, 1, 1),
+                                      application_end=datetime(2100, 1, 1)))
         faculty = Faculty(name="测试学院")
         faculty2 = Faculty(name="其他学院")
         db.session.add_all([faculty, faculty2])

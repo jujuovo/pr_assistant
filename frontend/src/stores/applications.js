@@ -30,20 +30,11 @@ export const useApplicationsStore = defineStore('student-scores', () => {
 
     try {
       const queryParams = new URLSearchParams()
-      if (filters.faculty) {
-        // 确保facultyId是数字类型
-        const facultyId = parseInt(filters.faculty, 10)
-        if (!isNaN(facultyId)) queryParams.append('facultyId', facultyId)
-      }
-      if (filters.department) {
-        // 确保departmentId是数字类型
-        const departmentId = parseInt(filters.department, 10)
-        if (!isNaN(departmentId)) queryParams.append('departmentId', departmentId)
-      }
-      if (filters.major) {
-        // 确保majorId是数字类型
-        const majorId = parseInt(filters.major, 10)
-        if (!isNaN(majorId)) queryParams.append('majorId', majorId)
+      for (const key of ['faculty', 'department', 'major']) {
+        const value = filters[key]
+        if (value != null && value !== '' && value !== 'all') {
+          queryParams.append(key + 'Id', value)
+        }
       }
 
       const queryString = queryParams.toString() ? `?${queryParams.toString()}` : ''

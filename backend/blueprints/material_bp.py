@@ -14,7 +14,9 @@ from werkzeug.exceptions import HTTPException
 from services.time_format import utc_timestamp
 from extensions import db
 from material_models import CompetitionOcrJob, MaterialRecord, MaterialAttachment, MaterialSource, MaterialEvent
-from models import User
+from models import User, Student
+from services.request_filters import organization_filters
+from services.application_period import require_application_period
 from services.actors import actor
 from services.materials.schemas import (RESEARCH_TYPES, TYPES, type_view, normalize, analyze, integer, text, object_keys)
 from services.materials.service import (body, record_at, category_exists, authorize, view,
@@ -306,6 +308,10 @@ def records(category):
         query=query.filter_by(faculty_id=user.faculty_id)
     else:
         abort(403)
+    filters = organization_filters()
+    if filters:
+        ids = db.session.query(Student.student_id).filter_by(**filters)
+        query = query.filter(MaterialRecord.student_id.in_(ids))
     for name in ('student_id','status'):
         if request.args.get(name):
             query=query.filter(getattr(MaterialRecord,name)==request.args[name])
@@ -338,6 +344,7 @@ def record(category,record_id):
 @material_bp.post('/<category>/records/<int:record_id>/submit')
 def submit(category,record_id):
     row=record_at(category,record_id)
+    require_application_period()
     user=actor()
     payload=body(); object_keys(payload,{'version'},{'version'})
     if category == 'volunteer':
@@ -378,6 +385,7 @@ def volunteer_ocr_start(record_id):
 def volunteer_appeal(record_id):
     from use_cases.volunteer_materials import appeal_volunteer
     row=record_at('volunteer',record_id)
+    require_application_period()
     payload=body(); object_keys(payload,{'version','reason'},{'version','reason'})
     appeal_volunteer(actor(),row,payload['version'],payload['reason'])
     db.session.commit()
@@ -387,6 +395,7 @@ def volunteer_appeal(record_id):
 @material_bp.post('/<category>/records/<int:record_id>/reconfirm-submit')
 def reconfirm_submit(category, record_id):
     row = record_at(category, record_id)
+    require_application_period()
     user = actor()
     payload = body()
     if category == 'competition':

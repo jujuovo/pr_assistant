@@ -135,6 +135,7 @@ export default {
   // 认证相关
   login: (data) => apiRequest('/login', 'POST', data),
   register: (data) => apiRequest('/register', 'POST', data),
+  requestResetCode: (data) => apiRequest('/reset-password/code', 'POST', data),
   resetPassword: (data) => apiRequest('/reset-password', 'POST', data),
   generateCaptcha: () => apiRequest('/generate-captcha', 'GET'),
   logout: () => apiRequest('/logout', 'POST'),
@@ -160,7 +161,7 @@ export default {
   },
   changePassword: (data) => apiRequest('/user/change-password', 'POST', data),
 
-  getStatistics: (studentId) => apiRequest(`/students/statistics?studentId=${studentId}`),
+  getStatistics: (studentId) => apiRequest(`/students/statistics?studentId=${encodeURIComponent(studentId)}`),
 
   // 规则管理相关
   getRules: (filters) => {
@@ -241,7 +242,7 @@ export default {
   // 公开的系统信息接口（无需登录权限）
   getPublicSystemInfo: async () => {
     // 使用apiRequest工具函数，自动添加/api前缀
-    return apiRequest('/public/system-info', 'GET')
+    return apiRequest('/public/system-info', 'GET', null, null, 3000)
   },
 
   // 学院管理相关API

@@ -71,7 +71,8 @@ def test_optional_rule_is_faculty_scoped_and_idempotent(env):
 def test_shared_settings_use_absolute_dates_and_keep_other_fields(env):
     from models import SystemSettings
     from datetime import datetime
-    settings = SystemSettings(academic_year='2024', single_file_size_limit=17, system_status='maintenance')
+    settings = SystemSettings.query.one()
+    settings.academic_year, settings.single_file_size_limit, settings.system_status = '2024', 17, 'maintenance'
     db.session.add(settings); db.session.commit()
     seed_demo(with_test_rule=True, with_test_settings=True)
     seed_demo(with_test_rule=True, with_test_settings=True)
