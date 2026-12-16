@@ -5,7 +5,7 @@
     <div class="card batch-controls">
       <p v-if="loadingOptions" role="status">正在加载排名批次…</p>
       <RankingBatchSelect v-else-if="batches.length" v-model="batchId" :batches="batches" :disabled="disabled" />
-      <p v-else-if="!optionsError" role="status">暂无可查看的排名批次。</p>
+      <p v-else-if="!optionsError" role="status">暂无可查看的排名批次。统计报表名次仅供参考，正式名次以已发布批次为准。</p>
       <p v-if="optionsError" role="alert">{{ optionsError }}
         <button type="button" class="btn btn-outline" @click="loadOptions()">重新加载批次</button>
       </p>

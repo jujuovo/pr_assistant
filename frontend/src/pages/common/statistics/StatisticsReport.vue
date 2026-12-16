@@ -52,14 +52,14 @@
         </div>
       </div>
       <div class="report-filter-actions">
-        <button class="btn btn-outline" @click="clearFilters">清空筛选</button>
+        <button class="btn btn-outline" @click="clearFilters">重置为默认条件</button>
         <button
           type="button"
           class="btn btn-outline"
           :disabled="hidden ? !rankingScope || !canExportRanking : !reportReady || loading || !officialReportRows.length"
           @click="exportCurrentTable"
         >
-          导出统计报表
+          {{ hidden ? '导出排名批次' : '导出统计报表' }}
         </button>
         <slot name="filter-actions" />
       </div>
@@ -74,6 +74,9 @@
         <div class="loading-spinner"></div>
         <div class="loading-text">数据加载中...</div>
       </div>
+      <p v-if="officialReport && !loading && !officialReportError" role="status">
+        共 {{ summary.total }} 人，计入报表排名 {{ summary.ranked }} 人，缺正式成绩快照 {{ summary.missing }} 人。报表名次仅供参考。
+      </p>
       <div class="table-wrapper compact-report-wrapper">
         <div class="table-container" tabindex="0" role="region" aria-label="统计报表明细">
           <p v-if="officialReportError" role="alert">{{ officialReportError }}</p>
@@ -168,6 +171,14 @@ const projectReasons = {
   same_event_lower_score: '同一赛事仅计最高项',
   same_work_lower_score: '同一作品仅计最高项'
 }
+const summary = computed(() => {
+  const students = officialReport.value?.students || []
+  return {
+    total: students.length,
+    ranked: students.filter(s => s.report_rank != null).length,
+    missing: students.filter(s => s.snapshot_status === 'no_authoritative_snapshot').length
+  }
+})
 const officialReportGroups = computed(() => (officialReport.value?.students || []).map((student, index) => {
   const values = {
     ...student,
@@ -250,19 +261,15 @@ const handleDepartmentChange = async () => {
 
 }
 
-// 清空所有筛选条件
+// 恢复初始学院和活动周期
 const clearFilters = () => {
   // 保留学院选择不变（如果是用户自己的学院）
-  filters.faculty = ''
+  filters.faculty = faculties.value[0]?.id ?? ''
   filters.department = ''
   filters.major = ''
-  // 保持当前学年不变
   filters.academicYear = currentYear.value
 
-  // 清空系和专业列表
-  departments.value = []
-  majors.value = []
-
+  void handleFacultyChange()
 }
 
 function exportCurrentTable() {

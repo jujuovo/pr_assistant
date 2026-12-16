@@ -19,7 +19,7 @@ vi.mock('@/stores/applications.js', () => ({ useApplicationsStore: () => ({
 vi.mock('@/services/workflowApi.js', () => ({ default: {
   getCurrentCycle: async () => ({ cycle_code: 2028 }),
   getTeacherScoreReport: async () => ({ year: 2028, students: [{
-    student_id: 'S1', name: '测试学生', major: '软件工程', report_rank: 1, ranked_count: 12,
+    student_id: 'S1', name: '测试学生', major: '软件工程', report_rank: 1, ranked_count: 1,
     score: '87.0000', cet4: 550, cet6: 510,
     projects: [
       { category: 'competition', name: '竞赛项目', score: '8.0000' },
@@ -30,7 +30,7 @@ vi.mock('@/services/workflowApi.js', () => ({ default: {
     ], academic_raw_total: '10.0000', academic_total: '8.0000',
     comprehensive_raw_total: '3.0000', comprehensive_total: '2.0000'
   }, {
-    student_id: 'S2', name: '单项目学生',
+    student_id: 'S2', name: '单项目学生', snapshot_status: 'no_authoritative_snapshot',
     projects: [{ category: 'competition', name: '独立项目', score: '2.0000' }]
   }, {
     student_id: 'S3', name: '无快照学生', snapshot_status: 'no_authoritative_snapshot'
@@ -49,6 +49,7 @@ test.each([
   await view.findAll('select')[2].setValue('3')
   await flushPromises()
   expect(view.text()).not.toContain('查看完整明细')
+  expect(view.text()).toContain('共 3 人，计入报表排名 1 人，缺正式成绩快照 2 人')
   const table = view.get('.official-report-table')
   expect(table.findAll('tbody tr')).toHaveLength(7)
   expect(table.text()).toContain('项目名称')
@@ -91,5 +92,9 @@ test.each([
   const scoreIndex = headers.indexOf('推免综合成绩')
   expect(nextRow[scoreIndex]).toBe('')
   expect(nextExcel[scoreIndex]).toBeNull()
+  await view.findAll('button').find(button => button.text() === '重置为默认条件').trigger('click')
+  await flushPromises()
+  expect(view.get('[aria-label="推免周期"]').element.value).toBe('2028')
+  expect(view.find('.official-report-table').exists()).toBe(false)
   view.unmount()
 })

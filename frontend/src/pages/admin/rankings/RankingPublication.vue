@@ -3,9 +3,15 @@
     <template #before>
       <form class="card generate-card" @submit.prevent="generate">
         <h2>生成试算批次</h2>
-        <p v-if="loadError" role="alert">{{ loadError }}
+        <p v-if="loadingChoices" role="status">正在加载推免周期和专业…</p>
+        <p v-else-if="loadError" role="alert">{{ loadError }}
           <button type="button" class="btn btn-outline" @click="loadChoices">重试</button>
         </p>
+        <div v-else-if="!cycles.length || !majors.length" role="status">
+          <p v-if="!cycles.length">暂无推免周期，请前往<router-link :to="{ query: { page: 'system-settings' } }">系统设置</router-link>配置周期。</p>
+          <p v-if="!majors.length">暂无专业，请前往<router-link :to="{ query: { page: 'faculty-management' } }">学院管理</router-link>添加专业。</p>
+          <button type="button" class="btn btn-outline" @click="loadChoices">重新加载</button>
+        </div>
         <div class="generate-fields">
           <label>推免周期
             <select v-model.number="form.year" class="form-control" required>
@@ -16,14 +22,14 @@
           <label>专业
             <select v-model.number="form.major_id" class="form-control" required>
               <option value="">请选择专业</option>
-              <option v-for="major in majors" :key="major.id" :value="major.id">{{ major.name }}</option>
+              <option v-for="major in majors" :key="major.id" :value="major.id">{{ majorLabel(major) }}</option>
             </select>
           </label>
           <label>成绩截止时间（北京时间）
             <input v-model="form.cutoff_at" class="form-control" type="datetime-local" required />
           </label>
         </div>
-        <button class="btn btn-primary" :disabled="busy || !cycles.length || !majors.length">生成试算</button>
+        <button class="btn btn-primary" :disabled="busy || loadingChoices || !!loadError || !cycles.length || !majors.length">生成试算</button>
       </form>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
@@ -49,6 +55,9 @@
     <form v-if="pending" @submit.prevent="command">
       <h2>{{ labels[pending.action] }}排名批次</h2>
       <p>{{ pending.label }}</p>
+      <p v-if="pending.action === 'freeze'">
+        {{ batchMajorLabel(pending.ranking.scope?.major_id) }} · 共 {{ pending.ranking.total_count ?? pending.ranking.entries?.length ?? '未知' }} 人
+      </p>
       <label v-if="requiresReason">原因
         <textarea v-model.trim="reason" class="form-control" required maxlength="500" />
       </label>
@@ -98,7 +107,17 @@ function blockerLabel(code) {
   }[code] || code
 }
 
+const loadingChoices = ref(true)
+function majorLabel(major) {
+  return [major.name, major.department_name || '系别未提供', '专业 ID ' + major.id].join(' · ')
+}
+function batchMajorLabel(id) {
+  const major = majors.value.find(item => Number(item.id) === Number(id))
+  return major ? majorLabel(major) : '专业 ID ' + (id ?? '未提供')
+}
 async function loadChoices() {
+  loadingChoices.value = true
+  form.major_id = ''
   loadError.value = ''
   try {
     const [cycleData, majorData] = await Promise.all([
@@ -114,6 +133,8 @@ async function loadChoices() {
     form.year = cycleData.items.find(cycle => cycle.status === 'active')?.cycle_code ?? ''
   } catch (cause) {
     loadError.value = workflowErrorMessage(cause)
+  } finally {
+    loadingChoices.value = false
   }
 }
 
