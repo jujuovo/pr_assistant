@@ -78,9 +78,11 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
     PRODUCTION = os.environ.get('APP_ENV') == 'production'
-    SESSION_COOKIE_SECURE = PRODUCTION or os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
+    # Production requires HTTPS unless the operator explicitly selects legacy HTTP.
+    _secure = os.environ.get('SESSION_COOKIE_SECURE', '').strip().lower()
+    SESSION_COOKIE_SECURE = (_secure != 'false') if PRODUCTION else (_secure == 'true')
     TRUSTED_ORIGINS = (
-        {f"https://{os.environ['PUBLIC_HOST']}"} if PRODUCTION else
+        {f"{'https' if SESSION_COOKIE_SECURE else 'http'}://{os.environ['PUBLIC_HOST']}"} if PRODUCTION else
         {f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 5001, 4173)}
     )
     RESET_SMTP_HOST = os.environ.get("RESET_SMTP_HOST")

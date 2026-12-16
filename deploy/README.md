@@ -9,13 +9,13 @@ OCR镜像和模型较大，首次安装前确认磁盘余量。
    DATABASE_URL里的密码必须和POSTGRES_PASSWORD一致；URL特殊字符需要编码。
 3. 把已验收的两个OCR模型放入 deploy/models/PP-OCRv5_mobile_det 和
    deploy/models/PP-OCRv5_mobile_rec（包含 inference.yml）。
-4. 设置 `PUBLIC_HOST` 为证书覆盖的小写域名，不要包含协议、路径或端口。
-   将证书完整链及私钥分别保存为 `deploy/tls/fullchain.pem`、`deploy/tls/privkey.pem`。
-   两个文件需在挂载目录内可读取，不要使用指向目录外部的软链接。限制私钥访问权限。
-   缺少证书时前端容器将无法启动。证书续期后重新加载 Nginx。
-5. 新配置由容器内 Nginx 终止 TLS，替代旧的 8080 端口。检查 80 和 443 的端口占用情况。
-   `PUBLIC_BIND_IP` 默认为 127.0.0.1，对外部署时改为服务器监听地址，并在防火墙和安全组允许 80、443。
-   仅 HTTPS 提供页面和 API，HTTP 返回 308。后端及数据库不要单独开放公网端口。
+4. 在 deploy/.env 设置 `PUBLIC_HOST` 为浏览器访问的公网 IPv4 或小写域名，不含协议、路径或端口。
+   建议由宿主机 Nginx 负责 HTTPS 和 HTTP 跳转，设置 `SESSION_COOKIE_SECURE=true`。
+   旧站仅使用 HTTP 时显式设置 `SESSION_COOKIE_SECURE=false`。此时登录凭证和学生数据会明文传输。
+5. 前端容器只绑定 `127.0.0.1:8080`，无需挂载证书。宿主机 Nginx 将页面、API 和附件
+   转发至 `http://127.0.0.1:8080`，设置 `proxy_set_header Host $host;`、
+   `proxy_set_header X-Forwarded-Proto $scheme;` 和 `proxy_set_header X-Forwarded-For $remote_addr;`。
+   后端及数据库不要单独开放公网端口。
    在仓库根目录执行下面的命令。升级前备份，确认迁移容器成功完成，包含 `20261215_password_reset`。
 
    ```sh
@@ -41,11 +41,12 @@ OCR镜像和模型较大，首次安装前确认磁盘余量。
 - 管理员找回需要另一名有效管理员线下核验身份，在用户管理中点击该账号的钥匙按钮批准发码。
   收件人在登录页依次选择“忘记密码”和“已有邮箱验证码”。请预先准备第二名授权管理员。
   不再允许管理员直接指定他人的新密码或批量重置。
-- 生产环境使用 Secure、HttpOnly、SameSite=Lax 会话 Cookie，信任来源仅为 `https://<PUBLIC_HOST>`。
+- 会话 Cookie 使用 HttpOnly 和 SameSite=Lax。生产默认仅信任 `https://<PUBLIC_HOST>` 并启用 Secure，
+  显式关闭 Secure 时仅信任 `http://<PUBLIC_HOST>`。
   页面与接口保持同源。跨域预检仅放行白名单来源的 GET。不要将 Vite 开发服务器暴露到公网。
 - 在系统设置中按北京时间设置完整的申请窗口。时间缺失、维护中或不在窗口内时，提交、重新确认和申诉会返回 409。
   旧申请及旧附件入口已经下线，登录后请使用材料详情查看。
-- 上线后确认 HTTP 跳到正确的 HTTPS 域名，浏览器证书链有效，登录 Cookie 有 Secure 属性。
+- HTTPS 上线后确认 HTTP 跳到正确的 HTTPS 地址，浏览器证书链有效，登录 Cookie 有 Secure 属性。
   如排查期间可能已有数据外泄，保留访问日志，核查异常下载、提权、找回与角色变动，按学校的数据事件流程处置。
 
 ## 持久化与恢复
