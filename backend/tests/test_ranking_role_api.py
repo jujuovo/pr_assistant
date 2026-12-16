@@ -50,3 +50,43 @@ def test_ranking_list_filters_by_major_and_year_without_widening_access(env):
     login(client, users["other"])
     response = client.get(path, query_string=scope)
     assert response.status_code == 403 or response.json["items"] == []
+
+
+def test_two_classmates_and_another_major_only_see_own_published_rank(env):
+    from datetime import datetime
+    from models import Major, Student
+    from test_ranking_draft import _snapshot
+    from use_cases.ranking import generate_ranking_draft, freeze_ranking_batch, publish_ranking_batch
+    from workflow_models import RankingEntry
+
+    _, client, users = env
+    first = Student.query.filter_by(student_id="S1").one()
+    other = Major(name="另一专业", department_id=first.department_id)
+    db.session.add(other)
+    db.session.flush()
+    _snapshot(first, 80, "a" * 64)
+    for sid, major_id, score in [("S2", first.major_id, 85), ("S3", other.id, 90)]:
+        row = Student(student_id=sid, student_name=sid, faculty_id=first.faculty_id,
+                      department_id=first.department_id, major_id=major_id, academic_score=score)
+        db.session.add(row)
+        db.session.flush()
+        _snapshot(row, score, sid * 32)
+        user = User(username=sid, name=sid, role="student", password="test", status="active",
+                    student_id=sid, faculty_id=row.faculty_id, department_id=row.department_id, major_id=major_id)
+        db.session.add(user)
+        db.session.flush()
+        users[sid] = user.id
+    admin = db.session.get(User, users["admin"])
+    batch, _ = generate_ranking_draft(2026, first.faculty_id, major_id=first.major_id,
+        cutoff_at=datetime(2030, 1, 1), created_by=admin.id)
+    freeze_ranking_batch(admin, batch, 1)
+    publish_ranking_batch(admin, batch, 2)
+    db.session.commit()
+    assert {r.student_id for r in RankingEntry.query.filter_by(batch_id=batch.id)} == {"S1", "S2"}
+    path = f"/api/workflow/rankings/{batch.id}"
+    for account, sid, rank in [("student", "S1", 2), ("S2", "S2", 1)]:
+        login(client, users[account])
+        assert [(r["student_id"], r["rank"]) for r in client.get(path).json["entries"]] == [(sid, rank)]
+    login(client, users["S3"])
+    response = client.get(path)
+    assert response.status_code in (403, 404) or response.json["entries"] == []

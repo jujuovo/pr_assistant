@@ -50,7 +50,8 @@ def test_download_example_preview_and_confirm(env):
     assert upload(client, "confirm", example).status_code == 409
     response = upload(client, "confirm", example, preview["token"])
     assert response.json == {"imported_count": 1, "skipped_count": 2}
-    db.session.refresh(student)
+    db.session.remove()
+    student = Student.query.filter_by(student_id="sample2602").one()
     assert student.academic_score == 92.5
     assert student.cet4_score is student.cet6_score is student.gpa is student.comprehensive_score is None
     assert Student.query.filter_by(student_id="sample2603").one().academic_score == 80
@@ -80,9 +81,11 @@ def test_import_rejects_invalid_rows_and_detects_stale_preview(env):
     student.academic_score = 81
     db.session.commit()
     assert upload(client, "confirm", content, preview["token"]).status_code == 409
+    db.session.remove()
+    student = Student.query.filter_by(student_id="S1").one()
     assert student.academic_score == 81
     fresh = upload(client, "preview", content).json
     assert upload(client, "confirm", content, fresh["token"]).json["imported_count"] == 1
-    db.session.refresh(student)
-    assert student.academic_score == 0
+    db.session.remove()
+    assert Student.query.filter_by(student_id="S1").one().academic_score == 0
     assert all(row.academic_score is None for row in Student.query.filter(Student.student_id != "S1"))

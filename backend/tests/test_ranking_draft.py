@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from extensions import db
-from models import Student
+from models import Major, Student
 from use_cases.ranking import generate_ranking_draft
 from use_cases.scoring import mark_draft_rankings_stale
 from workflow_models import RankingBatch, RankingEntry, StudentScoreSnapshot
@@ -48,9 +48,12 @@ def test_score_change_stales_only_matching_major_scope(env):
         2026, student.faculty_id, major_id=student.major_id,
         cutoff_at=cutoff, created_by=env[2]["admin"],
     )
+    control = Major(name="对照专业", department_id=student.department_id)
+    db.session.add(control)
+    db.session.flush()
     unrelated = RankingBatch(
-        year=2026, faculty_id=student.faculty_id, major_id=999,
-        scope_type="major", scope_definition={"major_id": 999}, cutoff_at=cutoff,
+        year=2026, faculty_id=student.faculty_id, major_id=control.id,
+        scope_type="major", scope_definition={"major_id": control.id}, cutoff_at=cutoff,
         rule_version_ids=[], score_precision=4, status="draft", version=1,
         input_digest="b" * 64, created_by=env[2]["admin"],
     )

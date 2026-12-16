@@ -217,7 +217,12 @@ def call_before_save_user(mapper, connection, target):
 @event.listens_for(Student, "before_insert")
 @event.listens_for(Student, "before_update")
 def call_before_save_student(mapper, connection, target):
-    if hasattr(target, "before_save"):
+    # Score-only changes must not dirty a related user during mapper flush.
+    from sqlalchemy import inspect
+    state = inspect(target)
+    if state.pending or any(state.attrs[key].history.has_changes() for key in (
+        "student_name", "faculty_id", "department_id", "major_id", "user"
+    )):
         target.before_save()
 
 
