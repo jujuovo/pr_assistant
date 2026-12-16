@@ -887,10 +887,20 @@ def import_users():
 
         # 导入用户数据
         success_count = 0
-        error_count = 0
-        errors = []
+        failed_rows = []
+        headers = required_headers + optional_headers
+
+        def reject(line, columns, reason):
+            values = {
+                key: worksheet.cell(line, header_to_column[key]).value
+                for key in headers if key in header_to_column
+            }
+            failed_rows.append({
+                "row": line, "columns": columns, "reason": reason, "values": values,
+            })
 
         for row in range(2, worksheet.max_row + 1):
+            savepoint = None
             try:
                 # 根据表头映射获取用户数据
                 username = worksheet.cell(
@@ -996,17 +1006,19 @@ def import_users():
 
                 # 验证必填字段
                 if not username or not name or not role or not status:
-                    error_count += 1
-                    errors.append(f"第{row}行：用户名、姓名、角色和状态为必填字段")
+                    missing = [key for key in required_headers if not worksheet.cell(row, header_to_column[key]).value]
+                    reject(row, missing, "请填写" + "、".join(missing))
                     continue
 
                 if role not in {'student', 'teacher', 'admin', 'reviewer_level1', 'reviewer_level2'}:
-                    error_count += 1
-                    errors.append(f'第{row}行：账号角色无效')
+                    reject(row, ['角色'], '账号角色无效')
                     continue
                 if role in {'reviewer_level1', 'reviewer_level2'} and not faculty_name:
-                    error_count += 1
-                    errors.append(f'第{row}行：审核员必须填写所属学院')
+                    reject(row, ['学院'], '审核员必须填写所属学院')
+                    continue
+
+                if status not in {"enabled", "disabled", "active"}:
+                    reject(row, ["状态"], "状态应为 enabled、disabled 或 active")
                     continue
 
                 # 检查用户名是否已存在
@@ -1021,8 +1033,7 @@ def import_users():
                     if faculty_name:
                         faculty = Faculty.query.filter_by(name=faculty_name).first()
                         if not faculty:
-                            error_count += 1
-                            errors.append(f"第{row}行：学院 '{faculty_name}' 不存在")
+                            reject(row, ['学院'], f"学院 '{faculty_name}' 不存在")
                             continue
                         update_faculty_id = faculty.id
                     elif faculty_name == "":
@@ -1038,8 +1049,7 @@ def import_users():
                             name=department_name
                         ).first()
                         if not department:
-                            error_count += 1
-                            errors.append(f"第{row}行：系 '{department_name}' 不存在")
+                            reject(row, ['系'], f"系 '{department_name}' 不存在")
                             continue
                         update_department_id = department.id
                     elif department_name == "":
@@ -1053,8 +1063,7 @@ def import_users():
                     if major_name:
                         major = Major.query.filter_by(name=major_name).first()
                         if not major:
-                            error_count += 1
-                            errors.append(f"第{row}行：专业 '{major_name}' 不存在")
+                            reject(row, ['专业'], f"专业 '{major_name}' 不存在")
                             continue
                         update_major_id = major.id
                     elif major_name == "":
@@ -1065,6 +1074,7 @@ def import_users():
                         update_major_id = existing_user.major_id
 
                     # 更新用户基本信息（适用于所有角色）
+                    savepoint = db.session.begin_nested()
                     existing_user.name = name
                     existing_user.faculty_id = update_faculty_id
                     existing_user.department_id = update_department_id
@@ -1107,25 +1117,8 @@ def import_users():
                             db.session.add(new_student)
                             existing_user.student_id = username
 
+                    savepoint.commit()
                     success_count += 1
-                    continue
-
-                # 验证角色
-                valid_roles = ["admin", "teacher", "student", "reviewer_level1", "reviewer_level2"]
-                if role not in valid_roles:
-                    error_count += 1
-                    errors.append(
-                        f"第{row}行：角色 '{role}' 无效，应为 admin/teacher/student"
-                    )
-                    continue
-
-                # 验证状态并统一转换为数据库使用的值
-                valid_statuses = ["enabled", "disabled", "active"]
-                if status not in valid_statuses:
-                    error_count += 1
-                    errors.append(
-                        f"第{row}行：状态 '{status}' 无效，应为 enabled/disabled/active"
-                    )
                     continue
 
                 # 将enabled转换为active以与数据库模型保持一致
@@ -1137,8 +1130,7 @@ def import_users():
                 if faculty_name:
                     faculty = Faculty.query.filter_by(name=faculty_name).first()
                     if not faculty:
-                        error_count += 1
-                        errors.append(f"第{row}行：学院 '{faculty_name}' 不存在")
+                        reject(row, ['学院'], f"学院 '{faculty_name}' 不存在")
                         continue
                     faculty_id = faculty.id
 
@@ -1149,8 +1141,7 @@ def import_users():
                         name=department_name
                     ).first()
                     if not department:
-                        error_count += 1
-                        errors.append(f"第{row}行：系 '{department_name}' 不存在")
+                        reject(row, ['系'], f"系 '{department_name}' 不存在")
                         continue
                     department_id = department.id
 
@@ -1159,19 +1150,18 @@ def import_users():
                 if major_name:
                     major = Major.query.filter_by(name=major_name).first()
                     if not major:
-                        error_count += 1
-                        errors.append(f"第{row}行：专业 '{major_name}' 不存在")
+                        reject(row, ['专业'], f"专业 '{major_name}' 不存在")
                         continue
                     major_id = major.id
 
                 # 学生角色验证
                 if role == "student":
                     if not faculty_id or not department_id or not major_id:
-                        error_count += 1
-                        errors.append(f"第{row}行：学生用户必须填写学院、系和专业")
+                        reject(row, ['学院', '系', '专业'], f"学生用户必须填写学院、系和专业")
                         continue
 
                 # 创建用户
+                savepoint = db.session.begin_nested()
                 new_user = User(
                     username=username,
                     name=name,
@@ -1211,11 +1201,13 @@ def import_users():
 
                 # 添加用户到数据库
                 db.session.add(new_user)
+                savepoint.commit()
                 success_count += 1
 
-            except Exception as e:
-                error_count += 1
-                errors.append(f"第{row}行：导入失败 - {str(e)}")
+            except Exception:
+                if savepoint is not None:
+                    savepoint.rollback()
+                reject(row, [], "写入失败，请检查该行的字段格式及唯一性")
 
         # 提交事务
         db.session.commit()
@@ -1225,8 +1217,9 @@ def import_users():
                 {
                     "message": "用户导入完成",
                     "success_count": success_count,
-                    "error_count": error_count,
-                    "errors": errors,
+                    "error_count": len(failed_rows),
+                    "failed_rows": failed_rows,
+                    "errors": [f"第{item['row']}行：{item['reason']}" for item in failed_rows],
                 }
             ),
             200,
