@@ -89,11 +89,13 @@
           </div>
 
           <div class="form-container">
+            <span class="login-sr" role="status">{{ captchaStatus }}</span>
             <!-- 登录表单 -->
             <form v-if="activeTab === 'login'" class="login-form" @submit.prevent="handleLogin">
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'user']" class="input-icon" />
-                <input
+                <label class="login-sr" for="loginForm-username">学号或工号</label>
+                <input id="loginForm-username"
                   type="text"
                   v-model="loginForm.username"
                   placeholder="请输入学号/工号"
@@ -102,7 +104,8 @@
               </div>
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'lock']" class="input-icon" />
-                <input
+                <label class="login-sr" for="loginForm-password">密码</label>
+                <input id="loginForm-password"
                   type="password"
                   v-model="loginForm.password"
                   placeholder="请输入密码"
@@ -113,7 +116,8 @@
                 <div style="display: flex; align-items: center; gap: 10px; width: 100%">
                   <div style="flex: 1; position: relative">
                     <font-awesome-icon :icon="['fas', 'shield-alt']" class="input-icon" />
-                    <input
+                    <label class="login-sr" for="loginForm-captcha">验证码</label>
+                    <input id="loginForm-captcha"
                       type="text"
                       v-model="loginForm.captcha"
                       placeholder="请输入验证码"
@@ -121,20 +125,10 @@
                     />
                   </div>
                   <div style="position: relative; display: inline-block">
-                    <img
-                      :src="captchaImage"
-                      alt="验证码"
-                      style="
-                        max-height: 50px;
-                        max-width: 90px;
-                        width: 100%;
-                        height: auto;
-                        cursor: pointer;
-                        border-radius: 8px;
-                      "
-                      @click="refreshCaptcha"
-                      title="点击刷新"
-                    />
+                    <button type="button" class="captcha-refresh" aria-label="刷新验证码"
+                      :aria-busy="captchaLoading" @click="refreshCaptcha">
+                      <img :src="captchaImage" alt="验证码" />
+                    </button>
                     <div v-if="captchaLoading" class="captcha-loading-overlay">
                       <div class="loading-spinner-small" style="width: 20px; height: 20px"></div>
                     </div>
@@ -164,7 +158,8 @@
             >
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'user']" class="input-icon" />
-                <input
+                <label class="login-sr" for="registerForm-username">学号或工号</label>
+                <input id="registerForm-username"
                   type="text"
                   v-model="registerForm.username"
                   placeholder="请输入学号/工号 (5-20个字符)"
@@ -176,7 +171,8 @@
 
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'user-tag']" class="input-icon" />
-                <input
+                <label class="login-sr" for="registerForm-name">姓名</label>
+                <input id="registerForm-name"
                   type="text"
                   v-model="registerForm.name"
                   placeholder="请输入姓名 (2-20个字符)"
@@ -188,7 +184,8 @@
 
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'user-shield']" class="input-icon" />
-                <select v-model="registerForm.role" required @change="handleRoleChange">
+                <label class="login-sr" for="registerForm-role">角色</label>
+                <select id="registerForm-role" v-model="registerForm.role" required @change="handleRoleChange">
                   <option value="">请选择角色</option>
                   <option value="student">学生</option>
                   <option value="teacher">教师</option>
@@ -198,7 +195,8 @@
               <!-- 学院选择 -->
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'university']" class="input-icon" />
-                <select v-model="registerForm.facultyId" required @change="handleFacultyChange">
+                <label class="login-sr" for="registerForm-facultyId">学院</label>
+                <select id="registerForm-facultyId" v-model="registerForm.facultyId" required @change="handleFacultyChange">
                   <option value="">请选择学院</option>
                   <option v-for="faculty in faculties" :key="faculty.id" :value="faculty.id">
                     {{ faculty.name }}
@@ -209,7 +207,8 @@
               <!-- 系选择（仅学生显示） -->
               <div class="input-group" v-if="registerForm.role === 'student'">
                 <font-awesome-icon :icon="['fas', 'building']" class="input-icon" />
-                <select
+                <label class="login-sr" for="registerForm-departmentId">系</label>
+                <select id="registerForm-departmentId"
                   v-model="registerForm.departmentId"
                   required
                   @change="handleDepartmentChange"
@@ -228,7 +227,8 @@
               <!-- 专业选择（仅学生显示） -->
               <div class="input-group" v-if="registerForm.role === 'student'">
                 <font-awesome-icon :icon="['fas', 'graduation-cap']" class="input-icon" />
-                <select v-model="registerForm.majorId" required>
+                <label class="login-sr" for="registerForm-majorId">专业</label>
+                <select id="registerForm-majorId" v-model="registerForm.majorId" required>
                   <option value="">请选择专业</option>
                   <option v-for="major in majors" :key="major.id" :value="major.id">
                     {{ major.name }}
@@ -238,7 +238,8 @@
 
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'lock']" class="input-icon" />
-                <input
+                <label class="login-sr" for="registerForm-password">密码</label>
+                <input id="registerForm-password"
                   type="password"
                   v-model="registerForm.password"
                   placeholder="请设置密码"
@@ -249,7 +250,8 @@
 
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'lock']" class="input-icon" />
-                <input
+                <label class="login-sr" for="registerForm-confirmPassword">确认密码</label>
+                <input id="registerForm-confirmPassword"
                   type="password"
                   v-model="registerForm.confirmPassword"
                   placeholder="请确认密码"
@@ -261,7 +263,8 @@
                 <div style="display: flex; align-items: center; gap: 10px; width: 100%">
                   <div style="flex: 1; position: relative">
                     <font-awesome-icon :icon="['fas', 'shield-alt']" class="input-icon" />
-                    <input
+                    <label class="login-sr" for="registerForm-captcha">验证码</label>
+                    <input id="registerForm-captcha"
                       type="text"
                       v-model="registerForm.captcha"
                       placeholder="请输入验证码"
@@ -269,20 +272,10 @@
                     />
                   </div>
                   <div style="position: relative; display: inline-block">
-                    <img
-                      :src="captchaImage"
-                      alt="验证码"
-                      style="
-                        max-height: 50px;
-                        max-width: 90px;
-                        width: 100%;
-                        height: auto;
-                        cursor: pointer;
-                        border-radius: 8px;
-                      "
-                      @click="refreshCaptcha"
-                      title="点击刷新"
-                    />
+                    <button type="button" class="captcha-refresh" aria-label="刷新验证码"
+                      :aria-busy="captchaLoading" @click="refreshCaptcha">
+                      <img :src="captchaImage" alt="验证码" />
+                    </button>
                     <div v-if="captchaLoading" class="captcha-loading-overlay">
                       <div class="loading-spinner-small" style="width: 20px; height: 20px"></div>
                     </div>
@@ -313,7 +306,8 @@
             >
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'user']" class="input-icon" />
-                <input
+                <label class="login-sr" for="resetForm-username">学号或工号</label>
+                <input id="resetForm-username"
                   type="text"
                   v-model="resetForm.username"
                   placeholder="请输入学号/工号"
@@ -323,7 +317,8 @@
 
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'lock']" class="input-icon" />
-                <input
+                <label class="login-sr" for="resetForm-newPassword">新密码</label>
+                <input id="resetForm-newPassword"
                   type="password"
                   v-model="resetForm.newPassword"
                   placeholder="请设置新密码"
@@ -334,7 +329,8 @@
 
               <div class="input-group">
                 <font-awesome-icon :icon="['fas', 'lock']" class="input-icon" />
-                <input
+                <label class="login-sr" for="resetForm-confirmPassword">确认密码</label>
+                <input id="resetForm-confirmPassword"
                   type="password"
                   v-model="resetForm.confirmPassword"
                   placeholder="请确认新密码"
@@ -346,7 +342,8 @@
                 <div style="display: flex; align-items: center; gap: 10px; width: 100%">
                   <div style="flex: 1; position: relative">
                     <font-awesome-icon :icon="['fas', 'shield-alt']" class="input-icon" />
-                    <input
+                    <label class="login-sr" for="resetForm-captcha">验证码</label>
+                    <input id="resetForm-captcha"
                       type="text"
                       v-model="resetForm.captcha"
                       placeholder="请输入验证码"
@@ -354,20 +351,10 @@
                     />
                   </div>
                   <div style="position: relative; display: inline-block">
-                    <img
-                      :src="captchaImage"
-                      alt="验证码"
-                      style="
-                        max-height: 50px;
-                        max-width: 90px;
-                        width: 100%;
-                        height: auto;
-                        cursor: pointer;
-                        border-radius: 8px;
-                      "
-                      @click="refreshCaptcha"
-                      title="点击刷新"
-                    />
+                    <button type="button" class="captcha-refresh" aria-label="刷新验证码"
+                      :aria-busy="captchaLoading" @click="refreshCaptcha">
+                      <img :src="captchaImage" alt="验证码" />
+                    </button>
                     <div v-if="captchaLoading" class="captcha-loading-overlay">
                       <div class="loading-spinner-small" style="width: 20px; height: 20px"></div>
                     </div>
@@ -416,6 +403,7 @@ import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
 import { useToastStore } from '@/stores/toast.js'
+import { applicationDate, formatApplicationTime as formatDate } from '@/services/applicationTime.js'
 import api from '@/services/api.js'
 
 // 添加小型加载动画样式
@@ -482,6 +470,7 @@ const loginForm = reactive({
 })
 
 // 验证码相关
+const captchaStatus = ref('')
 const captchaImage = ref('')
 const captchaToken = ref('')
 const captchaLoading = ref(false)
@@ -490,6 +479,8 @@ const CAPTCHA_EXPIRE_TIME = 300000 // 验证码过期时间，单位毫秒（5�
 
 // 获取验证码
 const refreshCaptcha = async () => {
+  if (captchaLoading.value) return
+  captchaStatus.value = '正在刷新验证码'
   // 清除之前的定时器
   if (captchaTimer.value) {
     clearTimeout(captchaTimer.value)
@@ -504,12 +495,14 @@ const refreshCaptcha = async () => {
     captchaImage.value = `data:image/png;base64,${response.image}`
     // 保存验证码token
     captchaToken.value = response.token
+    captchaStatus.value = '验证码已刷新'
 
     // 设置验证码过期定时器
     captchaTimer.value = setTimeout(() => {
       refreshCaptcha()
     }, CAPTCHA_EXPIRE_TIME)
   } catch (error) {
+    captchaStatus.value = '验证码刷新失败，请重试'
     console.error('获取验证码失败:', error)
     toastStore.error('获取验证码失败，请刷新页面重试')
   } finally {
@@ -589,8 +582,6 @@ const isRegisterFormValid = computed(() => {
 // 组件挂载时加载数据
 onMounted(async () => {
   await Promise.all([loadFaculties(), loadPublicSystemInfo()])
-  // 加载验证码
-  refreshCaptcha()
 })
 
 // 组件卸载时清除定时器，防止内存泄漏
@@ -622,64 +613,6 @@ const loadPublicSystemInfo = async () => {
   }
 }
 
-// 格式化日期时间（参考SystemSettings.vue的方式，正确处理UTC+8时区）
-const formatDate = (dateString) => {
-  try {
-    if (typeof dateString === 'string') {
-      // 检查是否是纯日期格式 YYYY-MM-DD
-      const dateOnlyRegex = /^(\d{4})-(\d{2})-(\d{2})$/
-      if (dateOnlyRegex.test(dateString)) {
-        const dateMatch = dateString.match(dateOnlyRegex)
-        const year = dateMatch[1]
-        const month = dateMatch[2]
-        const day = dateMatch[3]
-
-        const result = `${year}年${month}月${day}日`
-        return result
-      }
-
-      // 对于带时间的格式，参考SystemSettings.vue中的处理方式
-      // 首先确保日期字符串包含有效的时间信息
-      let processedDateString = dateString
-
-      // 如果没有时区信息，添加UTC+8时区标记
-      if (!dateString.includes('+') && !dateString.includes('Z')) {
-        // 如果是空格分隔的格式，转换为T分隔的ISO格式
-        if (dateString.includes(' ')) {
-          processedDateString = dateString.replace(' ', 'T')
-        }
-        // 添加UTC+8时区标记
-        processedDateString = processedDateString + '+08:00'
-      }
-
-      // 创建Date对象处理时间，确保正确解析带时区的时间
-      const date = new Date(processedDateString)
-
-      // 检查是否为有效日期
-      if (isNaN(date.getTime())) {
-        console.warn('无效的日期格式:', dateString)
-        return dateString
-      }
-
-      // 格式化显示为本地时间（UTC+8）
-      const year = date.getFullYear()
-      const month = String(date.getMonth() + 1).padStart(2, '0')
-      const day = String(date.getDate()).padStart(2, '0')
-      const hours = String(date.getHours()).padStart(2, '0')
-      const minutes = String(date.getMinutes()).padStart(2, '0')
-
-      const result = `${year}年${month}月${day}日 ${hours}:${minutes}`
-      return result
-    }
-
-    console.error('无法解析的日期:', dateString)
-    return String(dateString)
-  } catch (error) {
-    console.error('日期格式化错误:', error)
-    return String(dateString)
-  }
-}
-
 // 加载学院列表（注册用）
 const loadFaculties = async () => {
   try {
@@ -700,6 +633,7 @@ const loadDepartments = async (facultyId) => {
     loadingOptions.value = true
     if (facultyId) {
       const response = await api.getDepartmentsByFaculty(facultyId)
+      if (registerForm.role !== 'student' || registerForm.facultyId !== facultyId) return
       departments.value = response.departments
       // 重置系和专业选择
       registerForm.departmentId = ''
@@ -720,6 +654,7 @@ const loadMajors = async (departmentId) => {
     loadingOptions.value = true
     if (departmentId) {
       const response = await api.getMajorsByDepartment(departmentId)
+      if (registerForm.role !== 'student' || registerForm.departmentId !== departmentId) return
       majors.value = response.majors
       // 重置专业选择
       registerForm.majorId = ''
@@ -734,25 +669,17 @@ const loadMajors = async (departmentId) => {
 
 // 角色变化处理（注册用）
 const handleRoleChange = () => {
-  // 重置学院、系和专业选择
-  registerForm.facultyId = ''
+  // 学院适用于两类账号，系和专业仅用于学生。
   registerForm.departmentId = ''
   registerForm.majorId = ''
   departments.value = []
   majors.value = []
+  if (registerForm.role === 'student' && registerForm.facultyId) loadDepartments(registerForm.facultyId)
 }
 
 // 学院变化处理（注册用）
 const handleFacultyChange = () => {
-  if (registerForm.facultyId) {
-    loadDepartments(registerForm.facultyId)
-  } else {
-    // 重置系和专业选择
-    registerForm.departmentId = ''
-    registerForm.majorId = ''
-    departments.value = []
-    majors.value = []
-  }
+  handleRoleChange()
 }
 
 // 系变化处理（注册用）
@@ -852,23 +779,8 @@ const handleLogin = async () => {
           throw new Error('系统时间配置不完整')
         }
 
-        // 确保时间字符串包含时区信息
-        const processTimeString = (timeStr) => {
-          if (typeof timeStr === 'string') {
-            if (!timeStr.includes('+') && !timeStr.includes('Z')) {
-              // 如果没有时区信息，添加UTC+8时区标记
-              return timeStr.replace(' ', 'T') + '+08:00'
-            }
-            return timeStr
-          }
-          return timeStr
-        }
-
-        const processedStartTime = processTimeString(startTimeStr)
-        const processedEndTime = processTimeString(endTimeStr)
-
-        const startTime = new Date(processedStartTime)
-        const endTime = new Date(processedEndTime)
+        const startTime = applicationDate(startTimeStr)
+        const endTime = applicationDate(endTimeStr)
 
         // 检查是否为有效日期
         if (isNaN(startTime.getTime()) || isNaN(endTime.getTime())) {
@@ -992,8 +904,10 @@ const handleRegister = async () => {
       password: registerForm.password,
       role: registerForm.role,
       facultyId: registerForm.facultyId,
-      departmentId: registerForm.departmentId,
-      majorId: registerForm.majorId,
+      ...(registerForm.role === 'student' ? {
+        departmentId: registerForm.departmentId,
+        majorId: registerForm.majorId
+      } : {}),
       captcha: registerForm.captcha,
       captchaToken: captchaToken.value
     })

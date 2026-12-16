@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
   route: { query: { page: 'materials', category: 'volunteer' } }
 }))
 vi.mock('vue-router', () => ({ useRouter: () => mocks.router, useRoute: () => mocks.route }))
+vi.mock('@/services/api.js', () => ({ default: {
+  getPublicSystemInfo: async () => ({ data: { applicationEndTime: '2028-09-15T18:30:00' } })
+} }))
 vi.mock('@/services/materialApi.js', () => ({
   default: mocks.api,
   MATERIAL_CATEGORIES: ['volunteer']
@@ -100,6 +103,7 @@ afterEach(() => {
 test('returned material shows exact differences and appeal, never offers regular submit', async () => {
   const w = render(Hub)
   await flushPromises()
+  expect(w.text()).toContain('18:30（北京时间）')
   expect(w.text()).toContain('工时与申报信息不一致')
   expect(w.text()).toContain('200')
   expect(button(w, '正式提交审核')).toBeUndefined()

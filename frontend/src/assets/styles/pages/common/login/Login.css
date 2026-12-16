@@ -579,3 +579,36 @@
     height: 45px;
   }
 }
+
+.login-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.captcha-refresh {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.captcha-refresh img {
+  display: block;
+  max-width: 90px;
+  max-height: 50px;
+  border-radius: 8px;
+}
+.login-box :is(button, input, select, a):focus-visible {
+  outline: 3px solid #185fae;
+  outline-offset: 2px;
+}
+@media (max-width: 992px) {
+  .login-page { height: 100dvh; scroll-padding-block: 20px; }
+  .login-container { flex: none; align-items: flex-start; }
+  .login-content, .login-box { height: auto; max-height: none; overflow: visible; }
+  .login-box { flex: none; min-width: 0; }
+  .login-box :is(input, select, button) { scroll-margin-block: 24px; }
+  .captcha-group > div > div:first-child { min-width: 0; }
+}

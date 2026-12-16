@@ -21,6 +21,9 @@ const state = vi.hoisted(() => ({
   }
 }))
 vi.mock('vue-router', () => ({ useRoute: () => state.route, useRouter: () => state.router }))
+vi.mock('@/services/api.js', () => ({ default: {
+  getPublicSystemInfo: async () => ({ data: { applicationEndTime: '2026-12-31T07:59:00' } })
+} }))
 vi.mock('@/services/materialApi.js', () => ({
   default: state.api,
   MATERIAL_CATEGORIES: ['competition', 'social_practice']
@@ -494,6 +497,8 @@ describe('persistent material history', () => {
     state.api.createCorrection.mockResolvedValue({ id: 8, category: 'competition' })
     const w = render(History)
     await flushPromises()
+    expect(w.text()).toContain('07:59（北京时间）')
+    expect(w.text()).toContain('从一级审核重新开始')
     await button(w, '补正材料').trigger('click')
     await flushPromises()
     expect(state.api.createCorrection).toHaveBeenCalledWith('competition', 7, 2, facts)
