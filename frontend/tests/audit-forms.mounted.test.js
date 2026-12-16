@@ -19,6 +19,7 @@ vi.mock('@/services/api.js', () => ({ default: {
 test('only login and password reset are offered, with no signup data requests', async () => {
   const view = mount(Login, { global: { stubs: { FontAwesomeIcon: true, Footer: true } } })
   await flushPromises()
+  expect(view.get('.logo img').attributes('src')).toBe('/images/logo(1).png')
   expect(view.text()).toContain('07:59（北京时间）')
   expect(view.text()).toContain('请使用管理员分发的账号登录')
   expect(view.text()).toContain('尚未收到账号，请联系管理员')

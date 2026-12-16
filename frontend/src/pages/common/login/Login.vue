@@ -14,7 +14,7 @@
           <div class="info-content">
             <div class="logo-area">
               <div class="logo">
-                <img src="/images/logo(1).png" alt="系统logo" style="width: 260px; height: 60px" />
+                <img :src="logoUrl" alt="系统logo" style="width: 260px; height: 60px" />
               </div>
               <div class="logo-text">
                 <span class="system-name">推免加分系统</span>
@@ -272,6 +272,8 @@ style.textContent = `
 `
 document.head.appendChild(style)
 
+// public 资源使用浏览器 URL，避免组件测试将根路径解析为 Windows 文件路径。
+const logoUrl = `${import.meta.env.BASE_URL}images/logo(1).png`
 const router = useRouter()
 const authStore = useAuthStore()
 const toastStore = useToastStore()
