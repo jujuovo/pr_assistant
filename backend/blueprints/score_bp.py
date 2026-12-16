@@ -264,35 +264,7 @@ def get_students_ranking():
         # 获取所有符合条件的学生数据
         students = query.all()
 
-        # 按专业分组学生
-        students_by_major = {}
-        for student in students:
-            major_id = student.major_id
-            if major_id not in students_by_major:
-                students_by_major[major_id] = []
-            students_by_major[major_id].append(student)
-
-        # 计算每个专业内学生的排名
-        for major_id, major_students in students_by_major.items():
-            # 按综合成绩降序排序
-            major_students.sort(
-                key=lambda s: s.comprehensive_score or 0.0, reverse=True
-            )
-
-            # 设置排名和总人数
-            total_students = len(major_students)
-            for i, student in enumerate(major_students):
-                # 计算排名（处理并列情况）
-                if (
-                    i > 0
-                    and student.comprehensive_score
-                    == major_students[i - 1].comprehensive_score
-                ):
-                    student.major_ranking = major_students[i - 1].major_ranking
-                else:
-                    student.major_ranking = i + 1
-                student.total_students = total_students
-
+        from use_cases.ranking import score_list_sources
         from collections import defaultdict
         from material_models import MaterialRecord
         from workflow_models import ScoreEntry
@@ -300,6 +272,7 @@ def get_students_ranking():
 
         items = defaultdict(list)
         cycle = current_cycle_policy(required=False)
+        sources = score_list_sources(students, cycle)
         if cycle and students:
             results = db.session.query(ScoreEntry, MaterialRecord).join(
                 MaterialRecord, ScoreEntry.material_record_id == MaterialRecord.id
@@ -352,6 +325,7 @@ def get_students_ranking():
                 or 0.0,
                 # 保持向后兼容，total_score使用comprehensive_score的值
                 "total_score": student.comprehensive_score or 0.0,
+                **sources.get(student.student_id, {}),
                 "major_ranking": student.major_ranking,
                 "major_total_students": student.total_students,
                 "specialty_score": student.academic_specialty_total or 0.0,

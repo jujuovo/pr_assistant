@@ -193,8 +193,9 @@
                 <th>综合表现</th>
                 <th>考核总分</th>
                 <th>综合成绩</th>
-                <th>专业排名</th>
-                <th>排名人数</th>
+                <th>正式专业排名</th>
+                <th>历史参考名次</th>
+                <th>历史排名人数</th>
                 <th>权威快照</th>
                 <th>操作</th>
               </tr>
@@ -211,9 +212,21 @@
                 <td>{{ student.comprehensive_performance_total || '-' }}</td>
                 <td>{{ student.total_score || '-' }}</td>
                 <td>{{ student.comprehensive_score || '-' }}</td>
-                <td>{{ student.major_ranking || '-' }}</td>
-                <td>{{ student.total_students || '-' }}</td>
-                <td>v{{ student.snapshot_version || '-' }} · {{ student.snapshot_status || '暂无快照' }} · {{ student.snapshot_updated_at || '-' }}</td>
+                <td>
+                  <template v-if="student.published_ranking">
+                    {{ student.published_ranking.rank == null ? '未参排' : '第 ' + student.published_ranking.rank + ' 名' }}
+                    <div>{{ student.published_ranking.year }} 届 · {{ student.major }} · 批次 #{{ student.published_ranking.batch_id }} v{{ student.published_ranking.version }}</div>
+                  </template>
+                  <template v-else>{{ student.published_ranking === null ? '未发布' : '来源未提供' }}</template>
+                </td>
+                <td>{{ student.major_ranking ?? '-' }}</td>
+                <td>{{ student.total_students ?? '-' }}</td>
+                <td>
+                  <template v-if="student.snapshot_status === 'current'">
+                    当前快照 v{{ student.snapshot_version }} · {{ student.snapshot_updated_at }}
+                  </template>
+                  <template v-else>{{ student.snapshot_status === 'missing' ? '暂无快照' : '来源未提供' }}</template>
+                </td>
                 <td>
                   <div class="action-buttons">
                     <button class="btn-outline btn small-btn" @click="openEditModal(student)">
@@ -423,30 +436,30 @@
               </div>
               <div class="form-row">
                 <div class="form-group">
-                  <label class="form-label">专业排名</label>
+                  <label class="form-label">历史参考名次</label>
                   <input
                     type="number"
                     class="form-control"
                     v-model="formData.major_ranking"
-                    placeholder="系统自动计算"
+                    placeholder="无历史记录"
                     min="1"
                     step="1"
                     disabled
                   />
-                  <div class="help-text">由系统根据申请记录自动计算</div>
+                  <div class="help-text">仅供参考，以已发布批次为准</div>
                 </div>
                 <div class="form-group">
-                  <label class="form-label">排名人数</label>
+                  <label class="form-label">历史排名人数</label>
                   <input
                     type="number"
                     class="form-control"
                     v-model="formData.total_students"
-                    placeholder="系统自动计算"
+                    placeholder="无历史记录"
                     min="1"
                     step="1"
                     disabled
                   />
-                  <div class="help-text">由系统根据申请记录自动计算</div>
+                  <div class="help-text">仅供参考，以已发布批次为准</div>
                 </div>
               </div>
               <div class="form-actions">
@@ -720,6 +733,10 @@ export default {
             comprehensive_performance_total: student.comprehensive_performance_total || 0,
             total_score: student.total_comprehensive_score || student.total_score,
             comprehensive_score: student.comprehensive_score || 0,
+            published_ranking: student.published_ranking,
+            snapshot_status: student.snapshot_status,
+            snapshot_version: student.snapshot_version,
+            snapshot_updated_at: student.snapshot_updated_at,
             major_ranking: student.major_ranking,
             total_students: student.major_total_students
           }

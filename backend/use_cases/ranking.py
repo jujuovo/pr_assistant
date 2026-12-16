@@ -374,3 +374,42 @@ def create_corrected_draft(user, correction_batch, *, cutoff_at=None):
     }
     return successor
 
+
+
+def score_list_sources(students, cycle):
+    """Resolve the published major list before matching individual students."""
+    if not cycle or not students:
+        return {}
+    year = cycle.cycle_code
+    ids = [s.student_id for s in students]
+    snapshots = {
+        (row.faculty_id, row.student_id): row
+        for row in StudentScoreSnapshot.query.filter_by(year=year, status="current")
+        .filter(StudentScoreSnapshot.student_id.in_(ids))
+    }
+    batches = {}
+    for batch in RankingBatch.query.filter_by(
+        year=year, scope_type="major", status="published"
+    ).order_by(RankingBatch.published_at.desc(), RankingBatch.id.desc()):
+        batches.setdefault((batch.faculty_id, batch.major_id), batch)
+    ranks = {
+        (entry.batch_id, entry.student_id): entry.rank
+        for entry in RankingEntry.query.filter(
+            RankingEntry.batch_id.in_([b.id for b in batches.values()]),
+            RankingEntry.student_id.in_(ids), RankingEntry.eligible.is_(True),
+        )
+    }
+    result = {}
+    for student in students:
+        snapshot = snapshots.get((student.faculty_id, student.student_id))
+        batch = batches.get((student.faculty_id, student.major_id))
+        result[student.student_id] = {
+            "snapshot_status": "current" if snapshot else "missing",
+            "snapshot_version": snapshot.version if snapshot else None,
+            "snapshot_updated_at": snapshot.updated_at.isoformat() if snapshot else None,
+            "published_ranking": {
+                "batch_id": batch.id, "year": year, "version": batch.version,
+                "rank": ranks.get((batch.id, student.student_id)),
+            } if batch else None,
+        }
+    return result
