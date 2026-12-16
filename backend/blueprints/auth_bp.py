@@ -4,15 +4,14 @@
 
 该文件负责处理用户认证相关的API端点，包括：
 - 登录
-- 注册
 - 密码重置
 - 验证码
-- 学院、系、专业列表获取（用于注册选择）
+- 学院、系、专业列表获取
 - 用户登出、登录状态检查
 """
 
 from flask import Blueprint, request, jsonify, make_response, session
-from models import User, Faculty, Department, Major, Student, Captcha
+from models import User, Faculty, Department, Major, Captcha
 from datetime import datetime, timedelta, timezone
 import pytz
 from extensions import db
@@ -287,123 +286,6 @@ def login():
     )
 
 
-# 注册接口
-@auth_bp.route("/register", methods=["POST"])
-def register():
-    data = request.get_json()
-
-    # 基本数据验证
-    if not data:
-        return jsonify({"message": "请求数据不能为空"}), 400
-
-    # 验证码验证
-    captcha_input = data.get("captcha")
-    captcha_token = data.get("captchaToken")
-
-    if not captcha_input:
-        return jsonify({"message": "验证码不能为空"}), 400
-
-    if not captcha_token:
-        return jsonify({"message": "验证码token不能为空"}), 400
-
-    # 使用通用验证码验证函数
-    captcha_valid, error_message = validate_captcha(captcha_input, captcha_token)
-    if not captcha_valid:
-        return jsonify({"message": error_message}), 400
-
-    print("验证码验证成功")
-
-    required_fields = ["username", "name", "role", "password"]
-    for field in required_fields:
-        if field not in data or not data[field]:
-            return jsonify({"message": f"{field}是必填字段"}), 400
-
-    # 检查用户名是否已存在
-    existing_user = User.query.filter_by(username=data["username"]).first()
-    if existing_user:
-        return jsonify({"message": "用户名已存在"}), 400
-
-    # 验证用户名和姓名长度
-    if len(data["username"]) < 5 or len(data["username"]) > 20:
-        return jsonify({"message": "用户名长度必须在5-20个字符之间"}), 400
-    
-    if len(data["name"]) < 2 or len(data["name"]) > 20:
-        return jsonify({"message": "姓名长度必须在2-20个字符之间"}), 400
-
-    # 获取关联ID并将空字符串转换为None
-    faculty_id = data.get("facultyId") or None
-    department_id = data.get("departmentId") or None
-    major_id = data.get("majorId") or None
-
-    # 学生角色验证
-    if data["role"] == "student":
-        # 验证学生必填的关联字段
-        if not faculty_id or not department_id or not major_id:
-            return jsonify({"message": "学生注册必须选择学院、系和专业"}), 400
-
-        # 验证关联ID是否存在
-        faculty = Faculty.query.get(faculty_id)
-        department = Department.query.get(department_id)
-        major = Major.query.get(major_id)
-
-        if not faculty:
-            return jsonify({"message": "学院不存在"}), 400
-        if not department:
-            return jsonify({"message": "系不存在"}), 400
-        if not major:
-            return jsonify({"message": "专业不存在"}), 400
-
-    try:
-        # 学生角色需要先处理Student记录
-        student_id = None
-        if data["role"] == "student":
-            # 检查是否已存在对应的Student记录
-            existing_student = Student.query.filter_by(
-                student_id=data["username"]
-            ).first()
-            if not existing_student:
-                # 如果不存在，创建新的Student记录
-                new_student = Student(
-                    student_id=data["username"],
-                    student_name=data["name"],
-                    faculty_id=faculty_id,
-                    department_id=department_id,
-                    major_id=major_id,
-                )
-                db.session.add(new_student)
-                db.session.flush()  # 立即刷新以确保学生记录已创建
-            student_id = data["username"]
-
-        # 创建新用户
-        new_user = User(
-            username=data["username"],
-            name=data["name"],
-            role=data["role"],
-            avatar="/images/default-avatar.jpg",  # 统一使用默认头像
-            faculty_id=faculty_id,
-            department_id=department_id if data["role"] == "student" else None,
-            major_id=major_id if data["role"] == "student" else None,
-            student_id=student_id,
-            email="",  # 默认值
-            phone="",  # 默认值
-            role_name="审核员" if data["role"] == "teacher" else None,  # 默认值
-        )
-
-        # 设置密码（哈希）- 如果没有提供密码，使用默认密码
-        new_user.set_password(data.get("password", "123456"))
-
-        db.session.add(new_user)
-
-        # 提交事务
-        db.session.commit()
-
-        return jsonify({"message": "注册成功"}), 201
-    except Exception as e:
-        # 发生异常时回滚事务
-        db.session.rollback()
-        return jsonify({"message": f"注册失败: {str(e)}"}), 500
-
-
 # 密码重置接口
 @auth_bp.route("/reset-password", methods=["POST"])
 def reset_password():
@@ -443,7 +325,7 @@ def reset_password():
     return jsonify({"message": "密码重置成功"}), 200
 
 
-# 获取所有学院（用于注册选择）
+# 获取所有学院
 @auth_bp.route("/faculties", methods=["GET"])
 def get_faculties():
     # 使用通用函数获取学院列表
@@ -451,7 +333,7 @@ def get_faculties():
     return jsonify({"faculties": faculties}), 200
 
 
-# 根据学院ID获取系列表（用于注册选择）
+# 根据学院ID获取系列表
 @auth_bp.route("/departments/<int:faculty_id>", methods=["GET"])
 def get_departments_by_faculty(faculty_id):
     # 使用通用函数根据学院ID获取系列表
@@ -467,7 +349,7 @@ def get_all_majors_api():
     return jsonify({"majors": majors}), 200
 
 
-# 根据系ID获取专业列表（用于注册选择）
+# 根据系ID获取专业列表
 @auth_bp.route("/majors/<int:department_id>", methods=["GET"])
 def get_majors_by_department(department_id):
     # 使用通用函数根据系ID获取专业列表

@@ -472,7 +472,7 @@ def create_user():
                 db.session.flush()  # 确保学生记录已创建
             student_id = data[
                 "username"
-            ]  # 使用username作为student_id，与注册接口保持一致
+            ]  # 使用username作为student_id
 
         # 创建用户记录，确保不使用前端传递的student_id
         new_user = User(

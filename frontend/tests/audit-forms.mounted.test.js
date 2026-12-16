@@ -5,44 +5,55 @@ import Login from '../src/pages/common/login/Login.vue'
 import Publication from '../src/pages/admin/rankings/RankingPublication.vue'
 import api from '@/services/api.js'
 
-const actions = vi.hoisted(() => ({ login: vi.fn(), logout: vi.fn(), replace: vi.fn() }))
+const actions = vi.hoisted(() => ({ login: vi.fn(), resetPassword: vi.fn(), logout: vi.fn(), replace: vi.fn() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace: actions.replace }) }))
 vi.mock('@/stores/auth.js', () => ({ useAuthStore: () => ({ user: { faculty_id: 1 }, role: 'student', ...actions }) }))
-vi.mock('@/stores/toast.js', () => ({ useToastStore: () => ({ error: vi.fn() }) }))
+vi.mock('@/stores/toast.js', () => ({ useToastStore: () => ({ error: vi.fn(), success: vi.fn() }) }))
 vi.mock('@/services/api.js', () => ({ default: {
   getPublicSystemInfo: async () => ({ data: { applicationStartTime: '2026-01-01T00:00:00', applicationEndTime: '2026-12-31T07:59:00' } }),
   generateCaptcha: vi.fn(async () => ({ image: 'test', token: 'token' })),
-  getFaculties: async () => ({ faculties: [{ id: 1, name: '信息学院' }] }),
-  getDepartmentsByFaculty: async () => ({ departments: [{ id: 2, name: '软件系' }] }),
+  getFaculties: vi.fn(), getDepartmentsByFaculty: vi.fn(), getMajorsByDepartment: vi.fn(),
   getRecommendationCycles: vi.fn(), getMajorsAdmin: vi.fn()
 } }))
 
-test('registration labels, native captcha button and role changes retain applicable fields', async () => {
+test('only login and password reset are offered, with no signup data requests', async () => {
   const view = mount(Login, { global: { stubs: { FontAwesomeIcon: true, Footer: true } } })
   await flushPromises()
   expect(view.text()).toContain('07:59（北京时间）')
-  await view.findAll('a').find(link => link.text() === '注册账号').trigger('click')
+  expect(view.text()).toContain('请使用管理员分发的账号登录')
+  expect(view.text()).toContain('尚未收到账号，请联系管理员')
+  for (const count of [3, 4]) {
+    expect(view.text()).not.toContain('注册')
+    expect(view.findAll('form')).toHaveLength(1)
+    expect(view.find('select').exists()).toBe(false)
+    const controls = view.findAll('form input')
+    expect(controls).toHaveLength(count)
+    for (const field of controls) {
+      expect(view.get('label[for="' + field.element.id + '"]').text()).toBeTruthy()
+    }
+    const refresh = view.get('button[aria-label="刷新验证码"]')
+    const before = api.generateCaptcha.mock.calls.length
+    expect(refresh.attributes('type')).toBe('button')
+    await refresh.trigger('click')
+    await flushPromises()
+    expect(api.generateCaptcha).toHaveBeenCalledTimes(before + 1)
+    expect(view.text()).toContain('验证码已刷新')
+    await view.get('.tab-link').trigger('click')
+    await flushPromises()
+  }
+  expect(view.find('#loginForm-username').exists()).toBe(true)
+  await view.get('.tab-link').trigger('click')
   await flushPromises()
-  const role = view.get('#registerForm-role')
-  await role.setValue('student')
-  await view.get('#registerForm-facultyId').setValue('1')
+  for (const [key, value] of Object.entries({
+    username: 'person01', newPassword: 'test-new', confirmPassword: 'test-new', captcha: '1234'
+  })) await view.get('#resetForm-' + key).setValue(value)
+  await view.get('form').trigger('submit')
   await flushPromises()
-  const controls = view.findAll('form input, form select')
-  expect(controls).toHaveLength(9)
-  for (const field of controls) expect(view.get('label[for="' + field.element.id + '"]').text()).toBeTruthy()
-  const refresh = view.get('button[aria-label="刷新验证码"]')
-  const before = api.generateCaptcha.mock.calls.length
-  expect(refresh.attributes('type')).toBe('button')
-  await refresh.trigger('click')
-  await flushPromises()
-  expect(api.generateCaptcha).toHaveBeenCalledTimes(before + 1)
-  expect(view.text()).toContain('验证码已刷新')
-  await role.setValue('teacher')
-  expect(view.find('#registerForm-departmentId').exists()).toBe(false)
-  await role.setValue('student')
-  await flushPromises()
-  expect(view.get('#registerForm-facultyId').element.value).toBe('1')
-  expect(view.get('#registerForm-departmentId').text()).toContain('软件系')
+  expect(actions.resetPassword).toHaveBeenCalledWith('person01', 'test-new', '1234', 'token')
+  expect(view.find('#loginForm-username').exists()).toBe(true)
+  expect(api.getFaculties).not.toHaveBeenCalled()
+  expect(api.getDepartmentsByFaculty).not.toHaveBeenCalled()
+  expect(api.getMajorsByDepartment).not.toHaveBeenCalled()
   view.unmount()
 })
 

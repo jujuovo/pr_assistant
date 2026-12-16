@@ -134,7 +134,6 @@ export default {
   apiRequest,
   // 认证相关
   login: (data) => apiRequest('/login', 'POST', data),
-  register: (data) => apiRequest('/register', 'POST', data),
   resetPassword: (data) => apiRequest('/reset-password', 'POST', data),
   generateCaptcha: () => apiRequest('/generate-captcha', 'GET'),
   logout: () => apiRequest('/logout', 'POST'),
