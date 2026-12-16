@@ -10,7 +10,7 @@
     >
     <p v-if="loading" role="status">正在加载材料…</p
     ><p v-if="error" role="alert">{{ error }} <button @click="load">重新加载</button></p
-    ><p v-if="!loading && !error && !rows.length" class="review-category-empty" role="status">当前类别暂无{{ history ? '核验记录' : '待核验材料' }}。</p>
+    ><p v-if="!loading && !error && !rows.length" class="review-category-empty" role="status">暂无{{ kinds.find(([key]) => key === category)?.[1] }}{{ history ? '记录' : '待核验材料' }}。</p>
     <article v-for="row in rows" :key="row.id" class="material-review-card"
       ><ReviewStatusBadge v-if="history && compareEvidence" :status="row.status" />
       <h3>学生 {{ row.student_id }} · 材料 #{{ row.id }}</h3
@@ -59,11 +59,12 @@
         <input v-else v-model="a[key]" :type="key==='proof_date'?'date':['academic_year','assessment_score'].includes(key)?'number':'text'" /></label>
         <button type="button" @click="facts[row.id].assessments.push({appointment_index:a.appointment_index})">为此任职增加学年</button></fieldset></template>
       <p v-if="['submitted', 'under_review'].includes(row.status)">当前阶段：{{ row.review_stage_label || ({1: '一级审核', 2: '二级审核', 3: '教师终审'}[row.review_stage]) }}</p>
+      <p v-if="!history && row.review_scope_label">{{ row.review_scope_label }}</p>
       <ReviewTimeline :events="row.review_history" />
       <ReviewCommentForm v-if="!history && row.allowed_actions?.includes('review')"
         :comment-id="'comment-' + row.id" v-model="comments[row.id]">
         <button v-for="[decision, label] in decisions" :key="decision"
-          class="btn btn-outline" type="button" :disabled="busy"
+          class="btn btn-outline" type="button" :disabled="busy || row.reviewStale"
           @click="review(row, decision)">{{ label }}</button>
       </ReviewCommentForm>
       <button v-if="history" class="btn btn-outline" @click="events(row)">查看核验意见</button
@@ -179,6 +180,7 @@ async function load() {
   }
 }
 async function review(row, decision) {
+  if (busy.value || row.reviewStale) return
   if ((policy(row) || decision !== 'verified') && !comments.value[row.id]?.trim()) {
     error.value = '请先填写具体的核验意见。'
     document.getElementById('comment-' + row.id)?.focus()
@@ -198,7 +200,10 @@ async function review(row, decision) {
     notice.value = '核验结果已保存。'
     await load()
   } catch (e) {
-    error.value = e.status === 409 ? '材料版本已变化，请刷新后核对最新内容。' : e.message
+    if (e.status === 409 || e.code === 'review_stage_forbidden') {
+      row.reviewStale = true
+      error.value = '材料版本已变化，可能已由他人处理。请重新加载后核对。'
+    } else error.value = e.message
   } finally {
     busy.value = false
   }

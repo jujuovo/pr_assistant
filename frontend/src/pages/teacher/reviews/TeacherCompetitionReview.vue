@@ -10,8 +10,8 @@
     >
     <p v-else-if="!displayItems.length" class="review-state review-category-empty" role="status">{{
       !historyMode
-        ? '当前类别暂无待核验材料。'
-        : keyword ? '暂无匹配的竞赛审核记录。' : '当前类别暂无核验记录。'
+        ? '暂无目录内竞赛待核验材料。'
+        : keyword ? '暂无匹配的竞赛审核记录。' : '暂无目录内竞赛记录。'
     }}</p>
     <div v-else :class="historyMode ? 'pending-grid' : 'material-review-list'"
       ><article v-for="row in displayItems" :key="row.id" class="pending-card" :class="{ 'material-review-card': !historyMode }"
@@ -23,7 +23,7 @@
             ><strong>{{ reviewDecisionText(row.review.decision) }}</strong
             ><span
               >· {{ row.review.actor?.name || '未知审核人' }}（{{
-                ({admin: '管理员', teacher: '教师', reviewer_level1: '一级审核员', reviewer_level2: '二级审核员'}[row.review.actor?.role] || '审核人')
+                REVIEWER_ROLE_LABELS[row.review.actor?.role] || '审核人'
               }}）</span
             ><time>· {{ formatScoreTime(row.review.at) }}</time></p
           ><p v-if="historyMode && row.review?.comment" class="review-opinion"
@@ -61,6 +61,8 @@
   </section>
 </template>
 <script setup>
+import { REVIEWER_ROLE_LABELS } from '@/services/reviewPresentation.js'
+
 import { computed, ref, watch } from 'vue'
 import ReviewStatusBadge from '@/components/teacher/ReviewStatusBadge.vue'
 import materialApi from '@/services/materialApi.js'

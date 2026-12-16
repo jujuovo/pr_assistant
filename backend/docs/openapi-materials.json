@@ -3333,6 +3333,11 @@
             ],
             "readOnly": true
           },
+          "review_scope_label": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
+          },
           "review_stage_label": {
             "type": "string",
             "readOnly": true

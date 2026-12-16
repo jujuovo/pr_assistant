@@ -460,6 +460,7 @@ def validate_competition_review_command(user, row, payload):
 def competition_review_context(user, row):
     """Build the immutable evidence/rule projection used by reviewers."""
     from services.competition_ocr.assessment import assessment
+    from domain.review_stages import review_scope_label
     if row.category != "competition":
         raise MaterialUseCaseError("该审核上下文仅适用于竞赛材料")
     if user is None or user.role not in REVIEW_ROLES or not user.faculty_id:
@@ -499,6 +500,7 @@ def competition_review_context(user, row):
         "material_version": row.version,
         "status": row.status,
         "review_stage": row.review_stage,
+        "review_scope_label": review_scope_label(row.review_stage),
         "attachments": [
             {
                 "id": attachment.id,

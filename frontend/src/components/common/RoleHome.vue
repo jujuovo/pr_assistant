@@ -3,7 +3,7 @@
     ><WelcomeHeader
       :name="auth.userName"
       :subtitle="role === 'teacher' ? 'TEACHER DASHBOARD' : 'ADMIN DASHBOARD'"
-    /><WorkbenchAction v-if="role === 'teacher'" title="有材料需要你审核" aria-label="待审核材料">
+    /><WorkbenchAction v-if="role === 'teacher'" :title="pendingTitle" aria-label="待审核材料">
       <template #description>
         <p v-if="competitionLoading || materialLoading" role="status">正在读取待审核材料数量…</p>
         <p v-else-if="competitionError || materialError" role="alert">暂时无法获取待审核材料总数。</p>
@@ -56,6 +56,11 @@ const materialSummary = ref({}), materialLoading = ref(props.role === 'teacher')
 const pendingCount = computed(() =>
   (competitionSummary.value.pending_count ?? 0) + (materialSummary.value.pending_count ?? 0)
 )
+const pendingTitle = computed(() => {
+  if (competitionLoading.value || materialLoading.value) return '正在读取待办'
+  if (competitionError.value || materialError.value) return '待办数量暂不可用'
+  return pendingCount.value ? '有材料需要你审核' : '暂无待审核材料'
+})
 const adminItems = [
   { key: 'faculty-management', title: '学院管理', desc: '维护学院、系与专业' },
   { key: 'user-management', title: '用户管理', desc: '维护学生与教师账号' },

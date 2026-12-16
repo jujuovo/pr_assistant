@@ -277,7 +277,7 @@ describe('authoritative competition workbench projection', () => {
     })
     const wrapper = mount(TeacherCompetitionReview)
     await flushPromises()
-    expect(wrapper.get('[role="status"]').text()).toContain('当前类别暂无待核验材料。')
+    expect(wrapper.get('[role="status"]').text()).toContain('暂无目录内竞赛待核验材料。')
   })
 
   it('reloads review history with the submitted student ID and restores the default when cleared', async () => {
@@ -532,4 +532,20 @@ it('loads each pending card independently and compares the stored OCR fields inl
   )
   expect(first.get('textarea').element.value).toBe('第一份独立意见')
   wrapper.unmount()
+})
+
+it.each(['empty', 'error', 'pending'])('teacher heading waits for both queues: %s', async mode => {
+  state.api.getCompetitionWorkbenchSummary.mockResolvedValueOnce({ pending_count: 0 })
+  if (mode === 'error') state.api.getTeacherMaterialSummary.mockRejectedValueOnce(new Error('网络异常'))
+  else state.api.getTeacherMaterialSummary.mockResolvedValueOnce({ pending_count: mode === 'pending' ? 1 : 0 })
+  const view = mount(RoleHome, {
+    props: { role: 'teacher' },
+    global: { stubs: { WelcomeHeader: true, ApplicationPeriodPanel: true } }
+  })
+  expect(view.get('h2').text()).toBe('正在读取待办')
+  await flushPromises()
+  expect(view.get('h2').text()).toBe({
+    empty: '暂无待审核材料', error: '待办数量暂不可用', pending: '有材料需要你审核'
+  }[mode])
+  view.unmount()
 })
