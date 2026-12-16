@@ -6,11 +6,11 @@
     </div>
 
     <section class="card academic-import-module" aria-labelledby="academic-import-title">
-      <h3 id="academic-import-title" class="card-title">批量导入学业成绩</h3>
+      <h3 id="academic-import-title" class="card-title">学业成绩导入</h3>
       <div class="card-body academic-import-body">
         <button v-show="!academicImportOpen" class="btn btn-outline" type="button"
           :aria-expanded="academicImportOpen" aria-controls="academic-import-panel" @click="academicImportOpen = true">
-          批量导入学业成绩
+          打开导入面板
         </button>
         <div id="academic-import-panel" v-show="academicImportOpen">
           <AcademicScoreImport v-if="academicImportOpen" @close="academicImportOpen = false"

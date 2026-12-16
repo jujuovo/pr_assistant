@@ -100,6 +100,7 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
+import { REVIEWER_ROLE_LABELS } from '@/services/reviewPresentation.js'
 import { roleNavigation } from '@/config/navigation.js'
 import { useAuthStore } from '@/stores/auth.js'
 
@@ -120,7 +121,7 @@ const expanded = reactive({
 const currentUserRole = computed(() => (authStore.user?.role || 'teacher'))
 const navigation = computed(() => roleNavigation[currentUserRole.value])
 const identityName = computed(() => authStore.userName)
-const roleLabel = computed(() => ({teacher: '教师', admin: '管理员', reviewer_level1: '一级审核员', reviewer_level2: '二级审核员'}[currentUserRole.value]))
+const roleLabel = computed(() => REVIEWER_ROLE_LABELS[currentUserRole.value])
 const roleMark = computed(() => (currentUserRole.value === 'teacher' ? '师' : '管'))
 const userAvatar = computed(() => authStore.userAvatar)
 const navigationId = computed(() => `${currentUserRole.value}-side-navigation`)

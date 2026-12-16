@@ -47,7 +47,7 @@ test('没有 action 的历史事件回退到阶段名', () => {
 
 test('审核结论按实际审核角色措辞', () => {
   const base = { decision: 'return', comment: '不通过' }
-  expect(reviewOutcome({ ...base, actor: { role: 'reviewer_level1' } }).label).toBe('教师助理未通过')
+  expect(reviewOutcome({ ...base, actor: { role: 'reviewer_level1' } }).label).toBe('一级审核员未通过')
   expect(reviewOutcome({ ...base, actor: { role: 'reviewer_level2' } }).label).toBe('二级审核员未通过')
   expect(reviewOutcome({ ...base, actor: { role: 'teacher' } }).label).toBe('教师未通过')
   expect(reviewOutcome({ ...base, actor: { role: 'admin' } }).label).toBe('管理员未通过')
@@ -55,7 +55,7 @@ test('审核结论按实际审核角色措辞', () => {
   expect(reviewOutcome(base).label).toBe('教师未通过')
   expect(
     reviewOutcome({ decision: 'approve', actor: { role: 'reviewer_level1' } }).label
-  ).toBe('教师助理已通过')
+  ).toBe('一级审核员已通过')
   expect(reviewOutcome({ decision: 'unknown' })).toBeNull()
   expect(reviewOutcome(undefined)).toBeNull()
 })

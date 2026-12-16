@@ -109,11 +109,12 @@
     <!-- 用户表格 -->
     <div class="card">
       <!-- 加载状态指示器 -->
-      <div v-if="isLoading" class="loading-overlay">
+      <div v-if="isLoading || listLoading" class="loading-overlay">
         <div class="loading-spinner"></div>
         <div class="loading-text">加载中...</div>
       </div>
-      <div class="table-container">
+      <p v-if="listError" role="alert">加载用户失败，请<button type="button" @click="loadUsersFromAPI">重试</button></p>
+      <div v-else-if="!listLoading" class="table-container">
         <table class="application-table">
           <thead>
             <tr>
@@ -145,13 +146,15 @@
               <td v-if="activeTab === 'student'">
                 {{ user.department?.name || user.department || '-' }}
               </td>
-              <td>{{
-                user.role === 'student'
-                  ? user.major?.name || user.major
-                  : user.role === 'teacher'
-                    ? user.roleName
-                    : user.roleName || ({reviewer_level1: '一级审核员', reviewer_level2: '二级审核员'}[user.role]) || '管理员'
-              }}</td>
+              <td>
+                <template v-if="user.role === 'student'">{{ user.major?.name || user.major }}</template>
+                <template v-else>
+                  {{ REVIEWER_ROLE_LABELS[user.role] || '角色未提供' }}
+                  <small v-if="user.roleName?.trim() && !['教师助理', '系统管理员', '审核员', REVIEWER_ROLE_LABELS[user.role]].includes(user.roleName.trim())">
+                    · 职务：{{ user.roleName }}
+                  </small>
+                </template>
+              </td>
               <td>
                 <span
                   :class="`status-badge status-${user.status === 'active' ? 'approved' : 'rejected'}`"
@@ -230,7 +233,8 @@
     </div>
 
     <!-- 分页控件 -->
-    <div class="pagination">
+    <p v-if="!listLoading && !listError && !totalUsers" class="pagination-info">共 0 条</p>
+    <div v-else-if="!listLoading && !listError" class="pagination">
       <div class="pagination-info"
         >显示 {{ startIndex + 1 }}-{{ endIndex }} 条，共 {{ totalUsers }} 条记录</div
       >
@@ -417,6 +421,7 @@
           </div>
 
           <div class="form-group" v-else-if="!importResult">
+            <button class="btn btn-outline" type="button" @click="downloadUsers()">下载空白模板</button>
             <!-- 文件上传区域 -->
             <div class="upload-demo">
               <input
@@ -494,7 +499,9 @@
           <div class="import-result" v-if="importResult">
             <div class="card">
               <div class="card-title">
-                <span>导入结果</span>
+                <span>{{ importResult.outcome }}</span>
+                <button v-if="importResult.failed_rows?.length" class="btn btn-outline" type="button"
+                  @click="downloadUsers(importResult.failed_rows)">下载失败行</button>
               </div>
               <div class="card-body">
                 <div
@@ -556,9 +563,12 @@
 </template>
 
 <script setup>
+import { REVIEWER_ROLE_LABELS } from '@/services/reviewPresentation.js'
+
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useToastStore } from '@/stores/toast.js'
+import { downloadUsers, importOutcome } from '@/services/userImport.js'
 import api from '@/services/api.js'
 
 const activeTab = ref('student')
@@ -605,21 +615,6 @@ const loadingOptions = ref(false)
 const users = ref([])
 const totalUsers = ref(0)
 const totalPages = ref(0)
-
-// 组件挂载时加载学院列表
-onMounted(async () => {
-  await loadFaculties()
-  // 如果当前选中的是学生选项卡，并且已经选择了学院，加载对应的系列表
-  if (activeTab.value === 'student') {
-    await loadDepartments(filters.faculty)
-    // 如果已经选择了系，加载对应的专业列表
-    if (filters.department && filters.department !== 'all') {
-      await loadMajors(filters.department)
-    }
-  }
-  // 立即开始加载用户数据，不需要等待系和专业数据加载完成
-  loadUsersFromAPI()
-})
 
 // 加载学院列表
 const loadFaculties = async () => {
@@ -852,14 +847,19 @@ const loadFormMajors = async (departmentId = null) => {
 }
 
 // 从后端API加载用户数据的函数
+let listRequest = 0
+const listLoading = ref(true)
+const listError = ref(false)
 const loadUsersFromAPI = async () => {
   // 检查用户是否已登录
   if (!authStore.isAuthenticated) {
     return
   }
 
+  const request = ++listRequest
+  listLoading.value = true
+  listError.value = false
   try {
-    isLoading.value = true
     const role = activeTab.value
     const status = filters.status === 'all' ? '' : filters.status
     const search = filters.keyword || ''
@@ -896,14 +896,17 @@ const loadUsersFromAPI = async () => {
     }
 
     const data = await response.json()
+    if (request !== listRequest) return
     users.value = data.users
     totalUsers.value = data.total
     totalPages.value = data.pages
   } catch (error) {
+    if (request !== listRequest) return
+    listError.value = true
     console.error('加载用户数据失败:', error)
     toastStore.error('加载用户数据失败，请稍后重试')
   } finally {
-    isLoading.value = false
+    if (request === listRequest) listLoading.value = false
   }
 }
 
@@ -1054,13 +1057,13 @@ const confirmImport = async () => {
     const data = await response.json()
 
     if (response.ok) {
-      importResult.value = data
+      const result = importOutcome(data)
+      importResult.value = { ...data, outcome: result.message }
       importErrors.value = data.errors || []
 
-      toastStore.success('用户导入完成')
+      toastStore[result.level](result.message)
 
-      // 刷新用户列表
-      await loadUsersFromAPI()
+      if (data.success_count) await loadUsersFromAPI()
     } else {
       toastStore.error(data.message || '导入失败')
     }
@@ -1462,6 +1465,13 @@ const nextPage = () => {
 
 // 切换选项卡
 const activeTabChanged = async () => {
+  ++listRequest
+  listLoading.value = true
+  listError.value = false
+  selectedUsers.value = []
+  selectAll.value = false
+  users.value = []
+  totalUsers.value = 0
   // 保存当前学院选择
   const currentFaculty = filters.faculty
 

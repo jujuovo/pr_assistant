@@ -48,8 +48,8 @@ test('switches export modes, prefers the newest batch and preserves report filte
   expect(exportReport).toHaveBeenCalledTimes(1)
   expect(getRanking).not.toHaveBeenCalled()
 
-  const toggle = view.get('input[type="checkbox"]')
-  await toggle.setValue(true)
+  const [report, toggle] = view.findAll(".ranking-toggle button")
+  await toggle.trigger('click')
   await flushPromises()
   expect(getRanking).toHaveBeenLastCalledWith(2, expect.any(AbortSignal))
   expect(view.get('table').text()).toContain('S1')
@@ -62,7 +62,7 @@ test('switches export modes, prefers the newest batch and preserves report filte
   expect(exportButton.element.disabled).toBe(true)
   expect(openExport).toHaveBeenCalledTimes(1)
 
-  await toggle.setValue(false)
+  await report.trigger('click')
   await flushPromises()
   expect(view.find('table').exists()).toBe(false)
   await exportButton.trigger('click')
@@ -72,7 +72,7 @@ test('switches export modes, prefers the newest batch and preserves report filte
 
   await router.push('/?page=rankings&batch_id=1')
   await flushPromises()
-  expect(toggle.element.checked).toBe(true)
+  expect(toggle.attributes('aria-pressed')).toBe('true')
   expect(getRanking).toHaveBeenLastCalledWith(1, expect.any(AbortSignal))
   view.unmount()
 })

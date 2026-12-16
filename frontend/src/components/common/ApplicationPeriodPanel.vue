@@ -12,7 +12,7 @@
       <div v-for="(date, index) in dateRows" :key="date.label" class="home-date-row">
         <dt>{{ date.label }}</dt>
         <dd class="home-date-value od-row">
-          <span class="od-nowrap">{{ date.text }}</span>
+          <span>{{ date.text }}</span>
           <button
             v-if="!hideAction && index === dateRows.length - 1"
             :class="['home-link', 'od-fixed', { 'home-link-emphasis': emphasizeAction }]"
@@ -28,6 +28,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { formatApplicationTime } from '@/services/applicationTime.js'
 import api from '@/services/api.js'
 
 const props = defineProps({
@@ -51,11 +52,6 @@ const settings = ref({})
 const loading = ref(true)
 const error = ref('')
 
-const dateLabel = (value) => {
-  if (!value) return '尚未公布'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '日期暂不可用' : `${date.getMonth() + 1}月${date.getDate()}日`
-}
 
 const dateRows = computed(() =>
   [
@@ -67,7 +63,7 @@ const dateRows = computed(() =>
       label: '推免申请截止时间',
       value: settings.value.applicationEndTime || settings.value.applicationEnd
     }
-  ].map((row) => ({ ...row, text: dateLabel(row.value) }))
+  ].map((row) => ({ ...row, text: formatApplicationTime(row.value) }))
 )
 
 async function loadDates() {

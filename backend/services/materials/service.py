@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 from flask import abort, current_app, session
-from domain.review_stages import REVIEW_ROLES, REVIEWER_ROLES, STAGE_LABELS
+from domain.review_stages import REVIEW_ROLES, REVIEWER_ROLES, STAGE_LABELS, review_scope_label
 from extensions import db
 from models import Student, User
 from material_models import MaterialRecord, MaterialEvent, MaterialSource
@@ -175,6 +175,7 @@ def view(row):
             'cycle_code':row.year, 'cycle_policy_version_id':row.cycle_policy_version_id,
             'status':row.status, 'version':row.version,
             'review_stage':row.review_stage, 'review_stage_label':STAGE_LABELS.get(row.review_stage),
+            'review_scope_label': review_scope_label(row.review_stage),
             'allowed_actions':list(actions),
             'last_review':_last_review(row),
             'review_history':_material_history(row),

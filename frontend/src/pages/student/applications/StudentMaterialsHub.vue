@@ -106,12 +106,16 @@
           @click="appealOpen = row.id"
           >提出申诉</button
         >
+        <p v-if="needsCorrection(row)" class="review-banner">
+          退回意见：{{ row.last_review?.comment?.trim() || '未填写审核意见' }}<br />
+          申请截止时间：{{ deadline }}。补正后请重新提交，材料将从一级审核重新开始。
+        </p>
         <button
           v-if="row.allowed_actions?.includes('edit')"
           class="btn btn-outline"
           :disabled="busy"
           @click="edit(row)"
-          >编辑草稿</button
+          >{{ needsCorrection(row) ? '编辑补正材料' : '编辑草稿' }}</button
         >
         <button
           v-if="
@@ -171,6 +175,8 @@
   </section>
 </template>
 <script setup>
+import api from '@/services/api.js'
+import { formatApplicationTime } from '@/services/applicationTime.js'
 import ReviewTimeline from '@/components/common/ReviewTimeline.vue'
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -264,6 +270,7 @@ async function fetchRows(more = false) {
     }
   })
   records.value = next
+  if (next.some(needsCorrection)) void loadDeadline()
   error.value = failures.length ? '以下类别未能加载，请重试：' + failures.join('、') : ''
 }
 async function load() {
@@ -414,6 +421,19 @@ async function refreshActive() {
       error.value = '后台进度暂未更新，请点击刷新状态重试。'
     }
   })
+}
+function needsCorrection(row) {
+  return row.status === 'needs_correction' &&
+    row.allowed_actions?.some(action => ['create_correction', 'edit'].includes(action))
+}
+const deadline = ref('正在读取…')
+async function loadDeadline() {
+  try {
+    const response = await api.getPublicSystemInfo()
+    deadline.value = formatApplicationTime(response.data?.applicationEndTime)
+  } catch {
+    deadline.value = '暂时无法获取，请查看首页申请时间'
+  }
 }
 onMounted(async () => {
   await load()

@@ -2,7 +2,7 @@
   <section class="page-content teacher-student-summary">
     <header class="page-title">
       <div>
-        <h1>学生竞赛计分汇总</h1>
+        <h1>竞赛计分汇总</h1>
       </div>
       <div class="cycle-chip">
         <span>申报周期</span>

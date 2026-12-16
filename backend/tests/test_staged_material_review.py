@@ -51,6 +51,9 @@ def test_full_manual_chain_scoped_queues_history_and_no_early_approval(env):
             login(env[1], users[other_role, 1])
             queued = env[1].get('/api/materials/arts_sports/records').json['records']
             assert bool(queued) == (other_role == role)
+            if queued:
+                assert '共享待办' in queued[0]['review_scope_label']
+                assert queued[0]['review_stage'] == stage
         response, _ = review(env, users, role, url, row)
         assert response.status_code == 200, response.json
         row = response.json
@@ -93,6 +96,13 @@ def test_any_stage_return_resubmit_starts_from_one_and_keeps_history(env, return
     assert submitted.status_code == 200 and submitted.json['review_stage'] == 1
     assert len(submitted.json['review_history']) >= return_at
     assert not ScoreEntry.query.count()
+    current = submitted.json
+    for role in ('reviewer_level1', 'reviewer_level2', 'teacher'):
+        response, _ = review(env, users, role, url, current)
+        assert response.status_code == 200, response.json
+        current = response.json
+    assert current['status'] == 'verified'
+    assert len(current['review_history']) >= return_at + 3
 
 
 def test_same_level_any_member_idempotency_stale_version_and_rollback(env):

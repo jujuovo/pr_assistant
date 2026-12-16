@@ -79,18 +79,6 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // 用户注册
-  const register = async (userData) => {
-    try {
-      // 使用api.register方法进行注册
-      const result = await api.register(userData)
-      return result
-    } catch (error) {
-      console.error('注册错误:', error)
-      throw error
-    }
-  }
-
   // 密码重置
   const resetPassword = async (username, newPassword, captcha, captchaToken) => {
     try {
@@ -191,7 +179,6 @@ export const useAuthStore = defineStore('auth', () => {
     userName,
     userAvatar,
     login,
-    register,
     resetPassword,
     logout,
     initialize,

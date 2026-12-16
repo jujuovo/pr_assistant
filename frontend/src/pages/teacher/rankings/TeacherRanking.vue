@@ -12,10 +12,11 @@
       @export-ranking="exportRanking"
     >
       <template #filter-actions>
-        <label class="ranking-toggle">
-          <input type="checkbox" :checked="rankingOnly" @change="changeMode($event.target.checked)" />
-          只看排名
-        </label>
+        <div class="ranking-toggle" role="group" aria-label="查看内容">
+          <button v-for="(name, index) in ['统计报表', '排名批次']" :key="name" type="button"
+            class="btn" :class="rankingOnly === Boolean(index) ? 'btn-primary' : 'btn-outline'"
+            :aria-pressed="rankingOnly === Boolean(index)" @click="changeMode(Boolean(index))">{{ name }}</button>
+        </div>
       </template>
       <template #ranking="{ scope }">
         <RankingBatch

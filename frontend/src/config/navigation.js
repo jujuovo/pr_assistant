@@ -18,7 +18,7 @@ export const roleNavigation = {
       title: '学生信息',
       items: [
         { key: 'statistics-report', icon: 'chart-pie', title: '统计报表' },
-        { key: 'student-summary', icon: 'users', title: '学生汇总' }
+        { key: 'student-summary', icon: 'users', title: '竞赛计分汇总' }
       ]
     }
   ],

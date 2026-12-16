@@ -3,6 +3,7 @@
     <div class="page-title">
       <h1>{{ history ? '审核记录' : '待审核申请' }}</h1>
     </div>
+    <p v-if="!history">同学院同岗人员共享待办。每个阶段只需一人审核，处理范围以材料详情为准。</p>
     <details v-for="group in groups" :key="group.label" class="request-group" @toggle="markExpanded(group.keys[0], $event)">
       <summary class="request-group-header">
         <span class="request-group-title">{{ group.label }}</span>
@@ -12,7 +13,7 @@
         <form v-if="history" class="review-student-filter" @submit.prevent="setKeyword(group, inputs[group.keys[0]]?.trim() || '')">
           <label :for="'history-student-' + group.keys[0]">搜索审核记录</label>
           <input :id="'history-student-' + group.keys[0]" v-model="inputs[group.keys[0]]" class="form-control" type="search" placeholder="学号、后四位或材料名称" @input="clearKeyword(group, $event)" />
-          <button class="btn btn-outline" type="submit">查看汇总</button>
+          <button class="btn btn-outline" type="submit">搜索</button>
         </form>
         <p v-if="history && filters[group.keys[0]] && group.keys.every(key => counts[key] === 0)"
           class="review-category-empty" role="status">本栏目暂无匹配的审核记录。</p>

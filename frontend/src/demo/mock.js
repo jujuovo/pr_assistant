@@ -200,7 +200,7 @@ function route(path, method, data, query) {
     ctx.fillText('1234', 18, 28)
     return { image: canvas.toDataURL().split(',')[1], token: 'demo' }
   }
-  if (path === '/register' || path === '/reset-password' || path.endsWith('/change-password'))
+  if (path === '/reset-password' || path.endsWith('/change-password'))
     return success()
   if (path.startsWith('/user/')) {
     if (path === '/user/avatar') data = { avatar: URL.createObjectURL(data.avatar) }

@@ -26,6 +26,7 @@
         :differences="context.ocr_assessment?.differences || []"
       />
     </ReviewEvidenceLayout>
+    <p v-if="canReview && context.review_scope_label">{{ context.review_scope_label }}</p>
     <p v-if="context.review_stage">当前阶段：{{ {1: '一级审核', 2: '二级审核', 3: '教师终审'}[context.review_stage] }}</p>
     <ReviewTimeline :events="context.history" />
     <details class="competition-review-details" :open="readOnly || undefined">
@@ -66,7 +67,10 @@
       <input v-model="ocrConfirmed" type="checkbox" />
       我已人工核对原件、OCR差异或缺失依据，确认申报事实及候选分。
     </label>
-    <p v-if="reviewError" class="field-error" role="alert">{{ reviewError }}</p>
+    <p v-if="reviewError" class="field-error" role="alert">
+      {{ reviewError }}
+      <button v-if="stale" class="btn btn-outline" type="button" @click="emit('reviewed')">刷新待办</button>
+    </p>
     <ReviewCommentForm
       v-if="canReview"
       ref="commentInput"
@@ -78,7 +82,7 @@
         v-if="context.allowed_actions.includes('approve')"
         class="btn btn-outline"
         type="button"
-        :disabled="reviewing"
+        :disabled="reviewing || stale"
         @click="review('approve')"
         >核验通过</button
       >
@@ -86,7 +90,7 @@
         v-if="context.allowed_actions.includes('return')"
         class="btn btn-outline"
         type="button"
-        :disabled="reviewing"
+        :disabled="reviewing || stale"
         @click="review('return')"
         >退回补充</button
       >
@@ -121,6 +125,7 @@ const loading = ref(false)
 const loadError = ref('')
 const reviewError = ref('')
 const reviewing = ref(false)
+const stale = ref(false)
 const commentId = computed(() => `review-comment-${props.recordId}`)
 const canReview = computed(
   () =>
@@ -142,6 +147,8 @@ async function load() {
   loadError.value = ''
   try {
     context.value = await materialApi.getCompetitionReviewContext(props.recordId)
+    stale.value = false
+    reviewError.value = ''
   } catch (cause) {
     loadError.value = cause.message || '材料详情加载失败'
   } finally {
@@ -150,7 +157,7 @@ async function load() {
 }
 
 async function review(decision) {
-  if (reviewing.value || !canReview.value || !context.value.allowed_actions.includes(decision))
+  if (reviewing.value || stale.value || !canReview.value || !context.value.allowed_actions.includes(decision))
     return
   if (decision === 'return' && !comment.value.trim()) {
     commentError.value = '退回修改时，请填写具体原因。'
@@ -177,7 +184,10 @@ async function review(decision) {
     context.value = { ...context.value, allowed_actions: [] }
     emit('reviewed')
   } catch (e) {
-    reviewError.value = e.message || '审核操作失败'
+    if (e.status === 409 || e.code === 'review_stage_forbidden') {
+      stale.value = true
+      reviewError.value = '材料状态已变化，可能已由他人处理。请刷新待办后核对。'
+    } else reviewError.value = e.message || '审核操作失败'
   } finally {
     reviewing.value = false
   }

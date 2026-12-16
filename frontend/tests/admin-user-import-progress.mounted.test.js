@@ -79,3 +79,23 @@ test('shows import progress and replaces result actions with one working confirm
   expect(wrapper.find('.modal-overlay').exists()).toBe(false)
   wrapper.unmount()
 })
+
+test('late teacher responses cannot overwrite an empty reviewer tab', async () => {
+  let resolveTeacher
+  const delayed = new Promise(resolve => { resolveTeacher = resolve })
+  const response = users => ({ ok: true, json: async () => ({ users, total: users.length, pages: users.length }) })
+  vi.stubGlobal('fetch', vi.fn(async url => String(url).includes('role=teacher') ? delayed : response([])))
+  const view = mount(UserManagement, { global: { stubs: { FontAwesomeIcon: true } } })
+  await flushPromises()
+  const tabs = view.findAll('.tab-btn')
+  await tabs.find(tab => tab.text().includes('教师')).trigger('click')
+  expect(view.find('.pagination-info').exists()).toBe(false)
+  await tabs.find(tab => tab.text().includes('一级审核员')).trigger('click')
+  await flushPromises()
+  resolveTeacher(response([{ id: 5, name: '过期结果', role: 'teacher' }]))
+  await flushPromises()
+  expect(view.get('.pagination-info').text()).toBe('共 0 条')
+  expect(view.text()).not.toContain('过期结果')
+  view.unmount()
+  vi.unstubAllGlobals()
+})
