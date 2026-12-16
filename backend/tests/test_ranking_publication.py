@@ -79,3 +79,44 @@ def test_withdrawn_batch_requires_changed_inputs_for_successor(env):
     assert successor.status=="draft" and successor.predecessor_batch_id==batch.id
     assert successor.input_digest!=batch.input_digest
 
+
+
+def test_score_list_distinguishes_history_draft_publication_and_withdrawal(env, active_cycle):
+    from blueprints.score_bp import score_bp
+    from conftest import login
+
+    app, client, users = env
+    app.register_blueprint(score_bp)
+    login(client, users["admin"])
+
+    def row():
+        response = client.get("/api/students/ranking")
+        assert response.status_code == 200, response.json
+        return next(s for s in response.json["students"] if s["student_id"] == "S1")
+
+    # Seed a legacy record without invoking the student/user synchronization hooks.
+    Student.query.filter_by(student_id="S1").update(
+        {"major_ranking": 17, "comprehensive_score": None}
+    )
+    db.session.commit()
+    db.session.remove()
+    history = row()
+    assert history["major_ranking"] == 17 and history["published_ranking"] is None
+    assert history["snapshot_status"] == "missing"
+
+    student, batch, admin = _draft(env)
+    draft = row()
+    assert draft["snapshot_status"] == "current" and draft["snapshot_version"] == 1
+    assert draft["snapshot_updated_at"] and draft["published_ranking"] is None
+    freeze_ranking_batch(admin, batch, 1)
+    publish_ranking_batch(admin, batch, 2)
+    db.session.commit()
+    assert row()["published_ranking"] == {
+        "year": 2026, "version": 3, "batch_id": batch.id, "rank": 1,
+    }
+    withdraw_ranking_batch(admin, batch, 3, "测试撤回")
+    db.session.commit()
+    db.session.remove()
+    withdrawn = row()
+    assert withdrawn["published_ranking"] is None
+    assert withdrawn["major_ranking"] == 17 and Student.query.filter_by(student_id="S1").one().major_ranking == 17

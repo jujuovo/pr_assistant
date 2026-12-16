@@ -15,7 +15,7 @@ vi.mock('@/services/api.js', () => ({
 vi.mock('@/stores/auth.js', () => ({ useAuthStore: () => ({ user: {} }) }))
 vi.mock('@/stores/toast.js', () => ({ useToastStore: () => ({ error: vi.fn() }) }))
 vi.mock('@/stores/applications.js', () => ({
-  useApplicationsStore: () => ({ fetchStudentsRanking: async () => ({ students: [] }) })
+  useApplicationsStore: () => ({ fetchStudentsRanking: async () => ({ students: scoreRows }) })
 }))
 
 import ScoreManagement from '../src/pages/admin/scores/ScoreManagement.vue'
@@ -71,4 +71,25 @@ test('opens and reopens the upload panel from the grade management page', async 
   await entry.trigger('click')
   expect(wrapper.get('#academic-import-panel input[type="file"]').isVisible()).toBe(true)
   wrapper.unmount()
+})
+
+const scoreRows = []
+test('separates published ranks, historical ranks and unavailable snapshot sources', async () => {
+  scoreRows.push(
+    { id: 1, major_ranking: 17, published_ranking: null, snapshot_status: 'missing' },
+    { id: 2, major: '软件工程', published_ranking: { year: 2028, batch_id: 6, version: 3, rank: 1 },
+      snapshot_status: 'current', snapshot_version: 2, snapshot_updated_at: '2026-12-16' },
+    { id: 3 }
+  )
+  const wrapper = mount(ScoreManagement, { global: { stubs: { FontAwesomeIcon: true } } })
+  await flushPromises()
+  const rows = wrapper.findAll('.application-table tbody tr')
+  expect(rows[0].findAll('td').slice(10, 14).map(cell => cell.text()))
+    .toEqual(['未发布', '17', '-', '暂无快照'])
+  expect(rows[1].text()).toContain('第 1 名')
+  expect(rows[1].text()).toContain('2028 届 · 软件工程 · 批次 #6 v3')
+  expect(rows[1].text()).toContain('当前快照 v2 · 2026-12-16')
+  expect(rows[2].text()).toContain('来源未提供')
+  wrapper.unmount()
+  scoreRows.length = 0
 })
