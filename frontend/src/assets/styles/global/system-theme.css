@@ -344,6 +344,24 @@
   }
 }
 @media (max-width: 768px) {
+  /* 顶栏固定在滚动区外，展开的导航和正文共用一个纵向滚动区域。 */
+  .container.unified-system-shell {
+    min-height: 0;
+    height: 100vh !important;
+    height: 100dvh !important;
+  }
+  .unified-system-shell > .content-wrapper {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .unified-system-shell > .content-wrapper > .main-content {
+    flex: none;
+    overflow: visible;
+    padding: 16px;
+  }
+
   .unified-system-shell .unified-content :is(.card, .home-panel) {
     padding: 16px;
   }

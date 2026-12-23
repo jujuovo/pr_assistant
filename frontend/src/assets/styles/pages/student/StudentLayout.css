@@ -29,17 +29,3 @@
   min-height: 0;
   width: 100%;
 }
-@media (max-width: 768px) {
-  .content-wrapper {
-    flex-direction: column;
-    overflow-y: auto;
-  }
-  .main-content {
-    overflow: visible;
-    flex: none;
-    padding: 16px;
-  }
-  .container {
-    height: 100dvh !important;
-  }
-}

@@ -1,5 +1,5 @@
 <template>
-  <aside class="student-nav" :class="{ 'is-collapsed': sidebarCollapsed }"
+  <aside ref="sidebar" class="student-nav" :class="{ 'is-collapsed': sidebarCollapsed }"
     ><button
       class="sidebar-collapse-toggle"
       :aria-label="sidebarCollapsed ? '展开侧栏' : '收起侧栏'"
@@ -79,13 +79,14 @@
   >
 </template>
 <script setup>
+import { useMobileNavigation } from '@/composables/useMobileNavigation.js'
 import { reactive, ref, computed } from 'vue'
 import { useAuthStore } from '@/stores/auth.js'
 const auth = useAuthStore()
 const props = defineProps({ activePage: String })
 const emit = defineEmits(['page-change'])
 const sidebarCollapsed = ref(false)
-const mobileOpen = ref(false)
+const { sidebar, mobileOpen } = useMobileNavigation()
 const avatarFailed = ref(false)
 const expanded = reactive({ details: true, apply: true })
 const groups = [
