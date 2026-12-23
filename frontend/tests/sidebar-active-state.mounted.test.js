@@ -79,3 +79,46 @@ describe('侧栏高亮：主页时只有导航项变蓝，头像块不跟着高�
     expect(findHomeNavButton(wrapper).classes()).not.toContain('selected')
   })
 })
+
+describe('M01 移动导航收起后复位，桌面滚动位置保持不变', () => {
+  it.each([
+    ['admin', Sidebar, '系统设置', 'system-settings'],
+    ['teacher', Sidebar, '竞赛计分汇总', 'student-summary'],
+    ['reviewer_level1', Sidebar, '审核记录', 'review-history'],
+    ['reviewer_level2', Sidebar, '审核记录', 'review-history'],
+    ['student', StudentNavigation, '反馈入口', 'feedback']
+  ])('%s 可以选择最后一个菜单项并返回顶部', async (role, Component, title, key) => {
+    state.role = role
+    const media = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true })
+    const view = mount({ components: { Navigation: Component },
+      template: '<div class="content-wrapper"><Navigation active-page="home" /></div>'
+    }, { global: { stubs } })
+    try {
+      const toggle = view.get('.nav-mobile-toggle')
+      await toggle.trigger('click')
+      expect(toggle.attributes('aria-expanded')).toBe('true')
+      const last = view.findAll('nav button').at(-1)
+      expect(last.text()).toBe(title)
+      view.element.scrollTop = 300
+      await last.trigger('click')
+      expect(view.getComponent(Component).emitted('page-change').at(-1)).toEqual([key])
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+      expect(view.element.scrollTop).toBe(0)
+
+      await toggle.trigger('click')
+      view.element.scrollTop = 120
+      await toggle.trigger('click')
+      expect(view.element.scrollTop).toBe(0)
+
+      // 从展开状态横向放宽到桌面布局，点击导航不能重置父容器。
+      await toggle.trigger('click')
+      media.mockReturnValue({ matches: false })
+      view.element.scrollTop = 90
+      await last.trigger('click')
+      expect(view.element.scrollTop).toBe(90)
+    } finally {
+      view.unmount()
+      media.mockRestore()
+    }
+  })
+})

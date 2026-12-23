@@ -1,5 +1,5 @@
 <template>
-  <aside class="student-nav" :class="{ 'is-collapsed': !isSidebarOpen }">
+  <aside ref="sidebar" class="student-nav" :class="{ 'is-collapsed': !isSidebarOpen }">
     <button
       class="sidebar-collapse-toggle"
       :aria-label="isSidebarOpen ? '收起侧栏' : '展开侧栏'"
@@ -99,6 +99,7 @@
 </template>
 
 <script setup>
+import { useMobileNavigation } from '@/composables/useMobileNavigation.js'
 import { computed, reactive, ref } from 'vue'
 import { REVIEWER_ROLE_LABELS } from '@/services/reviewPresentation.js'
 import { roleNavigation } from '@/config/navigation.js'
@@ -108,7 +109,7 @@ const props = defineProps({ activePage: String })
 const emit = defineEmits(['page-change', 'sidebar-toggle'])
 const authStore = useAuthStore()
 const isSidebarOpen = ref(true)
-const mobileOpen = ref(false)
+const { sidebar, mobileOpen } = useMobileNavigation()
 const avatarFailed = ref(false)
 const expanded = reactive({
   'recommendation-review': true,
